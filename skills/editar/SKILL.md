@@ -1,6 +1,6 @@
 ---
 name: editar
-description: Edita o vídeo de quem não sabe editar - pega o vídeo em "1 - Meus videos", corta pausas e erros, põe legenda, título, B-roll, tela dividida e música seguindo um preset e as referências em "2 - Referencias", e entrega o MP4 em "3 - Prontos". Use quando a pessoa pedir para editar, cortar, legendar ou ajustar um vídeo, mandar uma referência ou link, ou disser /editar, "Cipher Edits", "edita no Cipher Edits" ou "edita meu vídeo" — funciona de qualquer pasta aberta no Claude.
+description: Edita o vídeo de quem não sabe editar - pega o vídeo em "1 - Meus videos", corta pausas e erros, põe legenda, título, B-roll, tela dividida e música seguindo um preset e as referências em "2 - Referencias", e entrega o MP4 em "3 - Prontos". Use quando a pessoa pedir para editar, cortar, legendar ou ajustar um vídeo, mandar uma referência ou link, ou disser /editar, "Cipher Edits", "edita no Cipher Edits" ou "edita meu vídeo" — funciona de qualquer pasta aberta no Claude, inclusive sem pasta. Esta skill É o Cipher Edits: nunca use o app antigo "Cipher Edits" nem ferramentas mcp__cipher-edits__*.
 ---
 
 # Cipher Edits — editar vídeo
@@ -8,6 +8,9 @@ description: Edita o vídeo de quem não sabe editar - pega o vídeo em "1 - Meu
 Quem fala com você **não sabe editar**. Fale português simples, frases curtas, sem jargão
 (diga "parte sem fala", não "silêncio"; "imagem de apoio", não só "B-roll"). Nunca peça para a
 pessoa abrir programa, terminal ou arquivo de configuração. Você faz tudo.
+
+> "Cipher Edits" aqui é este kit (pasta na Área de Trabalho + motor abaixo). Se existir no computador um app
+> antigo ou ferramentas `mcp__cipher-edits__*`, ignore: não abra nem use.
 
 **Onde fica tudo (caminhos fixos, valem de qualquer pasta que esteja aberta no Claude):**
 - Pasta da pessoa: `__PASTA__`
