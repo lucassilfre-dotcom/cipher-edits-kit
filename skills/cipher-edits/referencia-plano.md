@@ -16,7 +16,7 @@ Os comentários `//` acima são só explicação: não vão no arquivo.
     {"arquivo": "../../1 - Meus videos/produto.mp4", "de": 2.0, "inicio": 4.2, "fim": 6.8, "modo": "cheio"},
     {"arquivo": "../../1 - Meus videos/foto.jpg", "inicio": 10.0, "fim": 12.5, "modo": "dividida"}
   ],
-  "motions": [{"arquivo": "motions/gancho.mov", "inicio": 0.0}],
+  "motions": [{"arquivo": "motions/abertura.mov", "inicio": 0.0, "modo": "dividida"}],   // modo só no estilo caderno
   "legenda": {"palavras": "palavras_cortado.json",          // + os campos "legenda" do estilo
               "ocultar": [[0.0, 2.6]], "y": 1230, "y_dividida": 960, "caixa": false},
   "titulo": {"texto": "", "inicio": 0, "fim": 3},           // título simples sem motion (opcional)
@@ -32,4 +32,6 @@ Os comentários `//` acima são só explicação: não vão no arquivo.
 - `de` = segundo do arquivo de apoio onde começar (trecho estável).
 - Legenda é quebrada sozinha nas bordas de `brolls` e `zooms`; escolha essas bordas no `inicio` de palavras.
 - `ocultar`: trechos em que um motion já mostra a frase.
+- `motions[].modo: "dividida"`: a pessoa desce para a metade de baixo enquanto o motion está na tela (estilo caderno).
+- `legenda`: além dos campos do estilo, aceita `negrito`, `minusculas`, `espacamento`, `desfoque`, `sombra_alfa`.
 - `motions[].x/y/largura`: para um motion menor que a tela (o padrão é a tela inteira, transparente).

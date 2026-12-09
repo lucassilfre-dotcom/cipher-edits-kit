@@ -52,7 +52,7 @@ Olhe a pasta antes. Pergunte só o que não dá para descobrir, sempre com as op
 1. **Qual vídeo** (se houver mais de um de fala).
 2. **Modelo** — diga os nomes de `modelos/` em uma linha cada. Se a pessoa não souber, escolha pelo material
    (tem imagens de apoio? é curto e vende algo? é vertical?) e diga qual escolheu.
-3. **Estilo** — os nomes de `estilos/README.md`, com uma frase de cada. Sem resposta: o do CLAUDE.md da pessoa, ou "clean".
+3. **Estilo** — os nomes de `estilos/README.md`, com uma frase de cada. Mostre `estilos/previas/<estilo>.jpg`. Sem resposta: o do CLAUDE.md da pessoa, ou "editorial".
 
 Quando houver referência (pasta 2 ou link), ela manda no estilo: copie dela o que der (passo 3).
 Pergunte também, só se faltar: o **objetivo** (vender, ensinar, seguir o perfil) e a **chamada final** (CTA).
@@ -116,7 +116,8 @@ Quando só a pessoa está na tela por mais de ~4 s, varie com corte seco em zoom
 de frase. Nunca dois zooms seguidos iguais; alterne 1,0 ↔ 1,2.
 
 ### Motions (animações com fundo transparente)
-- Um motion = uma ideia de 2–5 s: gancho/título, número ou preço, lista de itens, comparação, selo, chamada final.
+- Um motion = uma ideia de 2–5 s: abertura, número ou preço, lista de itens, comparação, destaque, chamada final.
+  O tipo certo de cada papel em cada estilo está na tabela de `estilos/README.md`; siga também as `regras` do JSON do estilo.
 - Primeiro tente `KIT criar-motion` com o estilo escolhido (tipos em `estilos/README.md`). Do zero, só quando nenhum
   tipo servir: leia a skill **hyperframes**, `KIT novo-motion`, desenhe com as cores/fontes do estilo, `KIT motion`.
 - Entra no **início da frase** que ele ilustra e sai no fim dela (ou no próximo corte). Motion de número fica até o

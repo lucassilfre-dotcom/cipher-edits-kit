@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="pt-BR" data-resolution="portrait">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=1080, height=1920" />
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+<!-- Estilo EDITORIAL: transparente por cima da pessoa. Título condensado gigante amarelo-pálido no alto da cabeça,
+     subtítulo serifado itálico fino, barra verde translúcida que varre, palavra única grande no peito. -->
+<style>
+@font-face { font-family: "Anton"; src: url("fonts/Anton-Regular.ttf"); }
+@font-face { font-family: "Instrument"; font-style: italic; src: url("fonts/InstrumentSerif-Italic.ttf"); }
+@font-face { font-family: "Inter"; font-weight: 100 900; src: url("fonts/Inter.ttf"); }
+@font-face { font-family: "DMSerif"; src: url("fonts/DMSerifDisplay-Regular.ttf"); }
+:root { /*VARS*/ }
+html, body { margin: 0; width: 1080px; height: 1920px; overflow: hidden; background: transparent; }
+#root { position: relative; width: 1080px; height: 1920px; }
+#palco { position: absolute; inset: 0; }
+.topo { position: absolute; left: 0; width: 1080px; top: var(--y); display: flex; flex-direction: column; align-items: center; }
+.tit { position: relative; font-family: "Anton"; font-size: 230px; line-height: .86; color: var(--titulo); text-transform: uppercase;
+  letter-spacing: -2px; text-align: center; text-shadow: 0 10px 40px rgba(0,0,0,.25); max-width: 1000px; }
+.tit .linha { display: block; overflow: hidden; padding-top: 18px; }
+.tit .linha > span { display: inline-block; }
+.subt { font-family: "Instrument"; font-style: italic; font-size: 64px; color: var(--sub); margin-top: -6px; letter-spacing: .5px;
+  text-shadow: 0 2px 16px rgba(0,0,0,.4); }
+.barra { position: absolute; background: var(--barra); opacity: .82; border-radius: 4px; transform-origin: 0 50%; z-index: -1; }
+/* palavra única no peito, cada uma pode vir numa fonte */
+.peito { position: absolute; left: 0; width: 1080px; top: var(--y-peito); display: flex; justify-content: center; }
+.palavra { color: #fff; font-size: 132px; line-height: 1; text-shadow: 0 6px 30px rgba(0,0,0,.45); white-space: nowrap; }
+.f-condensada { font-family: "Anton"; text-transform: uppercase; color: var(--titulo); font-size: 170px; }
+.f-serifa { font-family: "Instrument"; font-style: italic; font-size: 150px; }
+.f-sans { font-family: "Inter"; font-weight: 800; letter-spacing: -5px; }
+.f-classica { font-family: "DMSerif"; }
+/* tarja: frase curta numa barra verde no peito */
+.tarja { position: relative; font-family: "Inter"; font-weight: 700; font-size: 50px; color: #fff; padding: 14px 36px; letter-spacing: -1px; }
+.tarja .fundo { position: absolute; inset: 0; background: var(--barra-escura); border-radius: 4px; transform-origin: 0 50%; z-index: -1; opacity: .92; }
+.num { font-family: "Anton"; font-size: 300px; line-height: .9; color: var(--titulo); text-shadow: 0 10px 40px rgba(0,0,0,.3); }
+.dest { color: var(--barra); }
+</style>
+</head>
+<body>
+<div id="root" data-composition-id="main" data-start="0" data-duration="__DUR__" data-width="1080" data-height="1920">
+  <div id="palco" class="clip __CLASSES__" data-start="0" data-duration="__DUR__" data-track-index="1"></div>
+</div>
+<script>
+  // tipos: titulo {texto, sub, barra: true}, palavra {texto, fonte: condensada|serifa|sans|classica},
+  //        tarja {texto}, numero {numero, sub}, lista {itens[]} (títulos que trocam no mesmo lugar)
+  const D = __DADOS__;
+  const DUR = __DUR__;
+  const palco = document.getElementById("palco");
+  const esc = s => String(s || "").replace(/[&<>]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+  const marca = s => esc(s).replace(/\*([^*]+)\*/g, '<span class="dest">$1</span>');
+  const linhas = t => String(t || "").split("|").map(l => `<span class="linha"><span>${marca(l.trim())}</span></span>`).join("");
+  window.__timelines = window.__timelines || {};
+  const tl = gsap.timeline({ paused: true });
+  const fim = Math.max(0.8, DUR - 0.3);
+
+  if (D.tipo === "titulo" || D.tipo === "numero") {
+    const grande = D.tipo === "numero" ? `<div class="num">${esc(D.numero)}</div>` : `<div class="tit">${linhas(D.texto)}</div>`;
+    palco.innerHTML = `<div class="topo">${D.barra ? '<div class="barra"></div>' : ""}${grande}${D.sub ? `<div class="subt">${esc(D.sub)}</div>` : ""}</div>`;
+    const alvo = palco.querySelector(".tit, .num");
+    // o título enche no máximo 980 px de largura (como na referência, que nunca encosta na borda)
+    const cabe = () => { alvo.style.fontSize = ""; const base = parseFloat(getComputedStyle(alvo).fontSize);
+      const w = Math.max(...[...alvo.querySelectorAll(".linha > span")].map(x => x.getBoundingClientRect().width), alvo.scrollWidth > 1080 ? alvo.scrollWidth : 0, 1);
+      if (w > 980) alvo.style.fontSize = (base * 980 / w) + "px"; };
+    cabe(); document.fonts.ready.then(cabe);
+    if (D.barra) {  // barra verde cobre a metade de baixo do título
+      const b = palco.querySelector(".barra");
+      const pos = () => { const r = alvo.getBoundingClientRect(), t = palco.querySelector(".topo").getBoundingClientRect();
+        Object.assign(b.style, { left: (r.left - t.left - 20) + "px", top: (r.top - t.top + r.height * 0.55) + "px", width: (r.width + 40) + "px", height: (r.height * 0.4) + "px" }); };
+      pos(); document.fonts.ready.then(() => { cabe(); pos(); });
+      tl.from(b, { scaleX: 0, duration: 0.45, ease: "power3.inOut" }, 0.05);
+    }
+    if (D.tipo === "titulo") tl.from(".tit .linha > span", { yPercent: 105, duration: 0.55, ease: "power4.out", stagger: 0.08 }, 0.12);
+    else {
+      tl.from(".num", { yPercent: 40, opacity: 0, duration: 0.5, ease: "power4.out" }, 0.1);
+      const m = String(D.numero).match(/([\d.,]+)/);
+      if (m) { const fin = m[1]; const n = parseFloat(fin.replace(/\./g, "").replace(",", ".")); const o = { v: 0 }; const el = palco.querySelector(".num");
+        tl.to(o, { v: n, duration: 0.9, ease: "power3.out", onUpdate: () => el.textContent = String(D.numero).replace(fin, Math.round(o.v).toLocaleString("pt-BR")) }, 0.1); }
+    }
+    if (D.sub) tl.from(".subt", { opacity: 0, y: 14, filter: "blur(8px)", duration: 0.5, ease: "power2.out" }, 0.45);
+    tl.to(".topo", { opacity: 0, y: -20, duration: 0.3, ease: "power2.in" }, fim);
+  } else if (D.tipo === "lista") {
+    const itens = D.itens || [];
+    palco.innerHTML = `<div class="topo"><div class="tit" style="width:1040px">${itens.map((t, i) => `<span class="linha" style="${i ? "position:absolute;left:0;right:0;top:0" : ""}"><span>${marca(t)}</span></span>`).join("")}</div>${D.sub ? `<div class="subt">${esc(D.sub)}</div>` : ""}</div>`;
+    const ls = palco.querySelectorAll(".tit .linha > span"); const passo = (DUR - 0.5) / Math.max(1, itens.length);
+    ls.forEach((s, i) => { if (i) gsap.set(s, { yPercent: 105 });
+      if (i) { tl.to(ls[i - 1], { yPercent: -105, duration: 0.35, ease: "power3.in" }, i * passo); tl.to(s, { yPercent: 0, duration: 0.45, ease: "power4.out" }, i * passo + 0.15); } });
+    tl.from(ls[0], { yPercent: 105, duration: 0.55, ease: "power4.out" }, 0.1);
+    if (D.sub) tl.from(".subt", { opacity: 0, duration: 0.4 }, 0.4);
+    tl.to(".topo", { opacity: 0, duration: 0.3 }, fim);
+  } else if (D.tipo === "palavra") {
+    palco.innerHTML = `<div class="peito"><div class="palavra f-${D.fonte || "sans"}">${marca(D.texto)}</div></div>`;
+    tl.from(".palavra", { scale: 0.85, opacity: 0, filter: "blur(14px)", duration: 0.35, ease: "power3.out" }, 0);
+    tl.to(".palavra", { scale: 1.04, duration: DUR, ease: "none" }, 0);
+    tl.to(".palavra", { opacity: 0, filter: "blur(10px)", duration: 0.2 }, Math.max(0.5, DUR - 0.2));
+  } else if (D.tipo === "tarja") {
+    palco.innerHTML = `<div class="peito"><div class="tarja"><div class="fundo"></div>${marca(D.texto)}</div></div>`;
+    tl.from(".tarja .fundo", { scaleX: 0, duration: 0.35, ease: "power3.out" }, 0);
+    tl.from(".tarja", { color: "rgba(255,255,255,0)", duration: 0.2 }, 0.2);
+    tl.to(".tarja", { opacity: 0, duration: 0.2 }, Math.max(0.5, DUR - 0.2));
+  }
+  window.__timelines["main"] = tl;
+</script>
+</body>
+</html>

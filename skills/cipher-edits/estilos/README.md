@@ -1,28 +1,48 @@
 # Estilos visuais
 
-Cada estilo é um arquivo `.json` com cores, fontes, legenda, título e cor do vídeo. O motor usa o mesmo estilo
-nos motions (`KIT criar-motion TIPO ESTILO ...`) e você copia `legenda`, `titulo` e `cor` para o plano.
+Cada estilo foi recriado a partir de um Reel real que está performando (dez/2026), estudado quadro a quadro:
+cor, fontes, posição e tamanho da legenda, tipo de motion, entradas e ritmo. Não é só trocar cor e fonte:
+cada um tem o próprio template de motions (`motions/<estilo>.html`), a própria legenda e as próprias regras de uso
+(campo `regras` do JSON — siga todas).
 
-| Estilo | Para quê |
-|---|---|
-| **clean** | branco e amarelo, limpo, caixas brancas arredondadas — combina com quase tudo (padrão) |
-| **impacto** | preto e vermelho, letras inclinadas, forte — vendas, ofertas, carros |
-| **neon** | verde-limão sobre escuro, moderno — tecnologia, dicas, público jovem |
-| **corporativo** | azul e branco, sóbrio, caixas retas, legenda em caixa — empresas, serviços, mentorias |
+| Estilo | Frase para a pessoa escolher | Referência estudada |
+| --- | --- | --- |
+| `caderno` | Tela dividida explicadora: papel de caderno em cima com recortes, medalha dourada, janelas de app e anotações à mão; você embaixo | Reels explicadores de IA/tech |
+| `editorial` | Cara de cinema: cor quente e lavada, título gigante amarelo acima da cabeça, legenda pequena e elegante | Reels de educadores de edição |
+| `tipografico` | Tipografia animada: telas brancas ou laranja com frases enormes, letra fina e grossa misturadas, carimbo | Reels de tipografia animada |
 
-Prévia de cada estilo: `previas/<estilo>.jpg`.
+Prévias: `previas/<estilo>.jpg` (todos os motions do estilo sobre um fundo neutro). Mostre a prévia antes de a pessoa escolher.
 
-## Tipos de motion (`KIT criar-motion TIPO ESTILO SAIDA.mov --dados '{...}' --dur 3`)
+## Papel de cada motion em cada estilo
 
-| Tipo | Dados | Quando |
-|---|---|---|
-| `gancho` | `linha1` (pequena, opcional), `linha2` (grande) | título/gancho dos primeiros segundos |
-| `numero` | `numero` ("R$ 209.990", "+300", "92%"), `rotulo` | preço, número, resultado (o número conta subindo) |
-| `lista` | `titulo` (opcional), `itens` (2 a 4) | itens falados em sequência, entram um a um |
-| `cta` | `texto`, `botao` | chamada final ("Clique no link", "Siga o perfil") |
-| `selo` | `texto` | etiqueta curta ("NOVO", "OFERTA", "GRÁTIS") |
+Os modelos de vídeo falam em PAPÉIS (abertura, número, lista…). Use o tipo do estilo escolhido:
 
-Em qualquer texto, `*palavra*` sai na cor de destaque. Posição: `--dados` aceita `"y": 1250` (px do topo, padrão 420).
-Use `--dur` igual à duração da frase que o motion ilustra.
+| Papel | caderno | editorial | tipografico |
+| --- | --- | --- | --- |
+| Abertura / título | `titulo` | `titulo` | `frase` |
+| Começo de cada parte | `medalha` | `lista` (títulos que trocam) | `slot` |
+| Número / preço / resultado | `numero` | `numero` | `palavra` ou `frase` |
+| Lista de itens | `lista` | `lista` | `frase` (uma linha por item) |
+| Comparação | `antes_depois` | `titulo` com 2 linhas | `frase` com `~antes~` e `*depois*` |
+| Palavra-chave / destaque | `janela` (mostra o que foi feito) | `palavra` ou `tarja` | `carimbo` ou `palavra` |
+| Chamada final | `titulo` ("Comenta X") | `titulo` + `sub` | `frase` laranja + `carimbo` |
 
-Para criar um estilo novo a partir de uma referência: copie um `.json`, troque as cores/fontes e salve com outro nome.
+Dados de cada tipo: campo `tipos` do JSON do estilo. `*palavra*` = destaque na cor do estilo.
+
+## Como usar
+
+```bash
+KIT criar-motion titulo editorial _trabalho/<nome>/motions/abertura.mov --dados '{"texto":"Piloto|automático","sub":"adaptativo","barra":true}' --dur 4
+```
+
+No plano: `"motions": [{"arquivo": "motions/abertura.mov", "inicio": 0.0}]`.
+- **caderno**: todo motion leva `"modo": "dividida"` (a pessoa desce para a metade de baixo enquanto o papel está em cima).
+- **editorial** `palavra`/`tarja` e **tipografico** `frase`/`palavra`/`slot`: esconda a legenda nesse trecho (`legenda.ocultar`).
+- Copie `legenda` e `cor` do JSON do estilo para o plano (a skill faz isso sempre).
+
+## Criar um estilo novo
+
+1. Ache um Reel real do visual e estude quadro a quadro (`KIT quadros`).
+2. Copie o template de motions mais parecido para `motions/<novo>.html` e mude o desenho.
+3. Crie `estilos/<novo>.json` com `nome`, `frase`, `referencia`, `template`, `vars`, `legenda`, `cor`, `tipos`, `regras`.
+4. Gere a prévia e teste num vídeo inteiro antes de oferecer.

@@ -1,1 +1,1 @@
-Fontes Montserrat e Poppins: SIL Open Font License 1.1 (https://openfontlicense.org).
+Fontes com licença SIL Open Font License (OFL 1.1): Montserrat, Poppins, Inter, Anton, Instrument Serif, Caveat, DM Serif Display.

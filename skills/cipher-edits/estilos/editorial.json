@@ -1,0 +1,52 @@
+{
+ "nome": "Editorial",
+ "frase": "cinematográfico: cor quente e lavada, título condensado gigante amarelo-pálido acima da cabeça, subtítulo serifado itálico, barra verde, legenda pequena",
+ "referencia": "Reels de educadores de edição com cara de cinema (ex.: @jeffoeditor e @omarcosvianna, 2026)",
+ "template": "editorial.html",
+ "vars": {
+  "--titulo": "#F4E38C",
+  "--sub": "#F7F3EA",
+  "--barra": "#5ED58F",
+  "--barra-escura": "#1E7A45",
+  "--y": "170px",
+  "--y-peito": "1150px"
+ },
+ "legenda": {
+  "fonte": "Inter",
+  "negrito": true,
+  "tamanho": 54,
+  "cor": "#FFFFFF",
+  "destaque": "#FFFFFF",
+  "maiusculas": false,
+  "minusculas": true,
+  "max_palavras": 3,
+  "max_caracteres": 22,
+  "contorno": 0,
+  "sombra": 2,
+  "sombra_alfa": 128,
+  "desfoque": 0.8,
+  "espacamento": -2,
+  "y": 1180,
+  "pop": false
+ },
+ "cor": {
+  "contraste": 1.06,
+  "saturacao": 0.84,
+  "brilho": -0.02,
+  "gama": 0.97
+ },
+ "tipos": {
+  "titulo": "{texto ('linha1|linha2'), sub, barra: true}: título condensado gigante acima da cabeça, sobe por máscara",
+  "lista": "{itens[], sub}: títulos que se trocam no mesmo lugar (cada um sobe e empurra o anterior)",
+  "numero": "{numero, sub}: número condensado gigante contando",
+  "palavra": "{texto, fonte: condensada|serifa|sans|classica}: UMA palavra grande no peito no lugar da legenda (esconda a legenda nesse trecho)",
+  "tarja": "{texto}: frase curta numa tarja verde escura no peito (no lugar da legenda)"
+ },
+ "regras": [
+  "Pouca coisa na tela: o título fica parado no alto enquanto a pessoa fala; um título por assunto, 3–8 s.",
+  "Título SEMPRE acima da cabeça (y 120–300), nunca cobrindo o rosto; a pessoa centralizada.",
+  "Legenda pequena, em minúsculas, branca, sem destaque colorido e sem pop; some quando entra 'palavra' ou 'tarja'.",
+  "Sem imagens de apoio em tela cheia (no máximo 1–2); a força está na pessoa e na tipografia.",
+  "Cor: contraste alto e saturação baixa (já no estilo). Música calma −24 dB."
+ ]
+}

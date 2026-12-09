@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="pt-BR" data-resolution="portrait">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=1080, height=1920" />
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+<!-- Estilo CADERNO: painel de papel na metade de cima (a pessoa fica embaixo), recortes, medalha dourada,
+     janelas de app, anotações à mão em azul. Ref. de linguagem: explicadores "tela dividida" de IA/tech. -->
+<style>
+@font-face { font-family: "Inter"; font-weight: 100 900; src: url("fonts/Inter.ttf"); }
+@font-face { font-family: "Anton"; src: url("fonts/Anton-Regular.ttf"); }
+@font-face { font-family: "DMSerif"; src: url("fonts/DMSerifDisplay-Regular.ttf"); }
+@font-face { font-family: "Caveat"; font-weight: 400 700; src: url("fonts/Caveat.ttf"); }
+:root { /*VARS*/ }
+html, body { margin: 0; width: 1080px; height: 1920px; overflow: hidden; background: transparent; }
+#root { position: relative; width: 1080px; height: 1920px; }
+#palco { position: absolute; inset: 0; font-family: "Inter"; color: #151515; }
+/* papel: metade de cima (ou a tela toda em "cheio") */
+.papel { position: absolute; left: 0; top: 0; width: 1080px; height: 960px; overflow: hidden;
+  background: radial-gradient(ellipse at 50% 40%, #FBFAF6 0%, var(--papel) 70%, #E6E2D8 100%); }
+.cheio .papel { height: 1920px; }
+.papel::after { content: ""; position: absolute; inset: 0; opacity: .35; mix-blend-mode: multiply;
+  background-image: repeating-linear-gradient(0deg, rgba(0,0,0,.025) 0 1px, transparent 1px 3px),
+                    repeating-linear-gradient(90deg, rgba(0,0,0,.02) 0 1px, transparent 1px 4px); }
+.espiral { position: absolute; top: 0; left: 30px; right: 30px; height: 40px; display: flex; justify-content: space-between; }
+.espiral i { width: 7px; height: 34px; border-radius: 4px; background: linear-gradient(#8a8a8a, #d8d8d8 50%, #777); }
+.sombra-base { position: absolute; left: 0; right: 0; top: 930px; height: 30px; background: linear-gradient(transparent, rgba(0,0,0,.18)); }
+.cheio .sombra-base { display: none; }
+.centro { position: absolute; left: 0; top: 0; width: 1080px; height: 960px; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 26px; }
+.cheio .centro { height: 1920px; }
+.mao { font-family: "Caveat"; font-weight: 700; color: var(--caneta); font-size: 64px; line-height: 1; }
+/* papel rasgado vermelho com letras recortadas */
+.rasgado { position: relative; background: var(--recorte); padding: 46px 60px 54px; transform: rotate(-3deg);
+  clip-path: polygon(0 6%, 4% 0, 12% 5%, 22% 1%, 33% 6%, 45% 0, 58% 5%, 70% 1%, 82% 6%, 93% 0, 100% 5%, 98% 50%, 100% 95%, 90% 100%, 78% 94%, 64% 100%, 50% 95%, 37% 100%, 24% 94%, 12% 100%, 2% 95%, 0 50%);
+  box-shadow: 0 20px 40px rgba(0,0,0,.25); max-width: 900px; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 6px; }
+.rasgado .pal { display: flex; gap: 4px; margin: 0 14px; }
+.letra { display: inline-block; font-size: 96px; line-height: 1; padding: 6px 12px 4px; text-transform: uppercase;
+  box-shadow: 2px 4px 0 rgba(0,0,0,.25); }
+.sub { font-family: "Caveat"; font-weight: 700; font-size: 58px; color: var(--caneta); }
+/* medalha */
+.medalha { position: relative; width: 300px; height: 300px; display: grid; place-items: center; }
+.raios { position: absolute; width: 760px; height: 760px; left: -230px; top: -230px; }
+.moeda { position: relative; width: 210px; height: 210px; border-radius: 50%; display: grid; place-items: center;
+  background: radial-gradient(circle at 35% 30%, #FFF1A8, #E8B92E 38%, #B07A10 75%, #7A5206);
+  box-shadow: inset 0 0 0 10px rgba(255,255,255,.18), inset 0 -8px 16px rgba(0,0,0,.35), 0 18px 30px rgba(0,0,0,.3); }
+.moeda span { font-family: "DMSerif"; font-size: 110px; color: #5A3A02; text-shadow: 0 2px 0 #FFE38A; }
+.medalha-txt { font-family: "Anton"; font-size: 120px; color: var(--recorte); letter-spacing: 2px; text-transform: uppercase;
+  text-shadow: 0 6px 0 rgba(0,0,0,.12); }
+/* janela de app */
+.janela { width: 960px; background: #fff; border-radius: 26px; box-shadow: 0 30px 70px rgba(0,0,0,.22); overflow: hidden; transform: rotate(-1.5deg); }
+.barra { height: 58px; background: #F3F2EF; display: flex; align-items: center; gap: 12px; padding: 0 24px; border-bottom: 1px solid #e6e4df; }
+.barra i { width: 18px; height: 18px; border-radius: 50%; }
+.barra b { margin-left: 18px; font-weight: 600; font-size: 32px; color: #777; }
+.corpo { padding: 34px 40px 40px; display: flex; flex-direction: column; gap: 20px; }
+.msg { align-self: flex-end; background: #F0EEE9; border-radius: 22px; padding: 20px 30px; font-size: 42px; font-weight: 500; max-width: 600px; }
+.resp { font-size: 44px; font-weight: 500; color: #333; line-height: 1.35; }
+.chip { display: inline-block; background: var(--recorte); color: #fff; border-radius: 10px; padding: 4px 14px; font-weight: 700; font-size: 26px; }
+/* antes / depois */
+.ad { display: flex; gap: 120px; align-items: flex-end; }
+.ad .lado { display: flex; flex-direction: column; align-items: center; gap: 18px; }
+.cartao { width: 380px; height: 380px; background: #fff; border-radius: 20px; box-shadow: 0 20px 40px rgba(0,0,0,.18);
+  display: grid; place-items: center; font-family: "Anton"; font-size: 64px; text-transform: uppercase; text-align: center; padding: 20px; box-sizing: border-box; }
+.antes .cartao { color: #9a9a9a; transform: rotate(-4deg); filter: grayscale(1); }
+.depois .cartao { color: var(--recorte); transform: rotate(3deg); }
+.riscado { position: relative; }
+.riscado svg { position: absolute; left: -10px; top: 50%; width: calc(100% + 20px); height: 30px; transform: translateY(-50%); }
+/* lista */
+.folha { width: 840px; display: flex; flex-direction: column; gap: 22px; }
+.folha .tit { font-family: "DMSerif"; font-size: 104px; line-height: 1; margin-bottom: 10px; }
+.it { display: flex; align-items: center; gap: 30px; font-size: 68px; font-weight: 700; letter-spacing: -1px; }
+.box { width: 76px; height: 76px; border: 5px solid #1b1b1b; border-radius: 10px; position: relative; flex: none; }
+.box svg { position: absolute; left: -12px; top: -22px; width: 96px; height: 96px; }
+/* número */
+.grande { font-family: "Inter"; font-weight: 900; font-size: 220px; letter-spacing: -8px; color: #151515; line-height: 1; position: relative; }
+.pill { display: inline-flex; align-items: center; gap: 14px; background: #fff; border-radius: 999px; padding: 16px 34px;
+  box-shadow: 0 14px 30px rgba(0,0,0,.15); font-size: 42px; font-weight: 600; }
+.pill .sobe { color: #12A150; font-weight: 800; }
+.seta { position: absolute; overflow: visible; }
+.dest { color: var(--recorte); }
+</style>
+</head>
+<body>
+<div id="root" data-composition-id="main" data-start="0" data-duration="__DUR__" data-width="1080" data-height="1920">
+  <div id="palco" class="clip __CLASSES__" data-start="0" data-duration="__DUR__" data-track-index="1"></div>
+</div>
+<script>
+  // tipos: titulo {texto, sub}, medalha {numero:"I", texto}, janela {titulo, pergunta, resposta}, antes_depois {antes, depois},
+  //        lista {titulo, itens[]}, numero {numero, rotulo, nota}.  "cheio": true usa a tela toda (sem a pessoa).
+  const D = __DADOS__;
+  const DUR = __DUR__;
+  const palco = document.getElementById("palco");
+  if (D.cheio) palco.classList.add("cheio");
+  const esc = s => String(s || "").replace(/[&<>]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+  const marca = s => esc(s).replace(/\*([^*]+)\*/g, '<span class="dest">$1</span>');
+  const rnd = (i => () => ((i = (i * 9301 + 49297) % 233280) / 233280))(7);  // determinístico
+  const FONTES = ["'Anton'", "'DMSerif'", "'Inter'"];
+  const TINTAS = [["#fff", "#111"], ["#111", "#fff"], ["#FFD43B", "#111"], ["#fff", "#C8102E"], ["#F4F2EC", "#111"]];
+  const recorte = t => t.split(" ").map(p => `<span class="pal">${[...p].map(ch => {
+      const [bg, fg] = TINTAS[Math.floor(rnd() * TINTAS.length)]; const f = FONTES[Math.floor(rnd() * 3)];
+      return `<span class="letra" style="background:${bg};color:${fg};font-family:${f};font-weight:900;transform:rotate(${(rnd() * 12 - 6).toFixed(1)}deg)">${esc(ch)}</span>`;
+    }).join("")}</span>`).join("");
+  const RISCO = '<svg viewBox="0 0 200 30" preserveAspectRatio="none"><path class="traco" d="M2 18 C 50 8, 120 26, 198 10" fill="none" stroke="var(--caneta)" stroke-width="6" stroke-linecap="round"/></svg>';
+  const VISTO = c => `<svg viewBox="0 0 100 100"><path class="traco" d="M14 52 L40 78 L90 14" fill="none" stroke="${c}" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  const raios = () => `<svg class="raios" viewBox="-100 -100 200 200">${Array.from({length: 48}, (_, i) => {
+      const a = i * 7.5 * Math.PI / 180, r1 = 18, r2 = (i % 2 ? 70 : 96);
+      return `<line x1="${(Math.cos(a) * r1).toFixed(2)}" y1="${(Math.sin(a) * r1).toFixed(2)}" x2="${(Math.cos(a) * r2).toFixed(2)}" y2="${(Math.sin(a) * r2).toFixed(2)}" stroke="#C9971C" stroke-width="${i % 2 ? .5 : .9}" opacity=".8"/>`; }).join("")}</svg>`;
+  let miolo = "";
+  if (D.tipo === "titulo") {
+    miolo = `<div class="rasgado">${recorte(D.texto || "")}</div>${D.sub ? `<div class="sub">${esc(D.sub)}</div>` : ""}`;
+  } else if (D.tipo === "medalha") {
+    miolo = `<div class="medalha">${raios()}<div class="moeda"><span>${esc(D.numero || "I")}</span></div></div><div class="medalha-txt">${marca(D.texto)}</div>`;
+  } else if (D.tipo === "janela") {
+    miolo = `<div class="janela"><div class="barra"><i style="background:#FF5F57"></i><i style="background:#FEBC2E"></i><i style="background:#28C840"></i><b>${esc(D.titulo || "")}</b></div>
+      <div class="corpo">${D.pergunta ? `<div class="msg">${esc(D.pergunta)}</div>` : ""}<div class="resp">${marca(D.resposta || "")}</div></div></div>`;
+  } else if (D.tipo === "antes_depois") {
+    miolo = `<div class="ad"><div class="lado antes"><div class="cartao">${esc(D.antes)}</div><div class="mao riscado">antes${RISCO}</div></div>
+      <div class="lado depois"><div class="cartao">${esc(D.depois)}</div><div class="mao">depois <span class="visto" style="display:inline-block;width:56px;height:56px;vertical-align:middle">${VISTO("#1FA34A")}</span></div></div></div>`;
+  } else if (D.tipo === "lista") {
+    miolo = `<div class="folha">${D.titulo ? `<div class="tit">${marca(D.titulo)}</div>` : ""}${(D.itens || []).map(i => `<div class="it"><span class="box">${VISTO("var(--caneta)")}</span><span>${marca(i)}</span></div>`).join("")}</div>`;
+  } else if (D.tipo === "numero") {
+    miolo = `<div class="medalha" style="width:10px;height:10px">${raios()}</div><div class="grande">${esc(D.numero)}</div>
+      ${D.rotulo ? `<div class="pill">${esc(D.rotulo)}${D.nota ? ` <span class="sobe">${esc(D.nota)}</span>` : ""}</div>` : ""}`;
+  }
+  palco.innerHTML = `<div class="papel"><div class="espiral">${"<i></i>".repeat(34)}</div><div class="sombra-base"></div></div><div class="centro">${miolo}</div>`;
+  if (D.tipo === "numero") { const m = palco.querySelector(".medalha"); m.style.position = "absolute"; m.style.left = "540px"; m.style.top = D.cheio ? "960px" : "480px"; }
+
+  window.__timelines = window.__timelines || {};
+  const tl = gsap.timeline({ paused: true });
+  // papel entra de baixo pra cima como uma folha (corte seco no reels, mas com 0.25 s de deslize)
+  tl.from(".papel", { yPercent: -100, duration: 0.32, ease: "power3.out" }, 0);
+  // traços à mão se desenham
+  palco.querySelectorAll(".traco").forEach(p => { const L = p.getTotalLength(); p.style.strokeDasharray = L; p.style.strokeDashoffset = L; });
+  const filhos = Array.from(palco.querySelectorAll(".centro > *"));
+  if (D.tipo === "titulo") {
+    tl.from(".rasgado", { scale: 0.6, rotate: -12, opacity: 0, duration: 0.45, ease: "back.out(2)" }, 0.2);
+    tl.from(".letra", { y: -40, opacity: 0, duration: 0.18, stagger: 0.03, ease: "power2.out" }, 0.3);
+    tl.from(".sub", { opacity: 0, y: 20, duration: 0.3 }, 0.7);
+  } else if (D.tipo === "medalha" || D.tipo === "numero") {
+    tl.from(".raios", { scale: 0, opacity: 0, duration: 0.6, ease: "power3.out" }, 0.15);
+    tl.to(".raios", { rotate: 25, duration: DUR, ease: "none" }, 0);
+    if (D.tipo === "medalha") {
+      tl.from(".moeda", { scale: 0, rotate: -200, duration: 0.6, ease: "back.out(1.7)" }, 0.2);
+      tl.from(".medalha-txt", { y: 60, opacity: 0, duration: 0.4, ease: "power3.out" }, 0.55);
+    } else {
+      const g = palco.querySelector(".grande"); const m = String(D.numero).match(/([\d.,]+)/);
+      tl.from(g, { scale: 0.7, opacity: 0, duration: 0.4, ease: "back.out(2)" }, 0.2);
+      if (m) { const fin = m[1]; const n = parseFloat(fin.replace(/\./g, "").replace(",", ".")); const o = { v: 0 };
+        tl.to(o, { v: n, duration: 1.0, ease: "power2.out", onUpdate: () => g.textContent = String(D.numero).replace(fin, Math.round(o.v).toLocaleString("pt-BR")) }, 0.2); }
+      tl.from(".pill", { y: 40, opacity: 0, duration: 0.35, ease: "back.out(2)" }, 0.9);
+    }
+  } else if (D.tipo === "janela") {
+    tl.from(".janela", { y: 120, opacity: 0, rotate: 4, duration: 0.5, ease: "power3.out" }, 0.15);
+    tl.from(".msg", { scale: 0.6, opacity: 0, transformOrigin: "100% 50%", duration: 0.3, ease: "back.out(2)" }, 0.55);
+    const r = palco.querySelector(".resp"); const full = r.innerHTML; const txt = r.textContent; const o = { n: 0 };
+    tl.to(o, { n: txt.length, duration: Math.min(1.4, DUR * 0.4), ease: "none", onUpdate: () => {
+      r.textContent = txt.slice(0, Math.round(o.n)); }, onComplete: () => r.innerHTML = full }, 0.85);
+  } else if (D.tipo === "antes_depois") {
+    tl.from(".antes", { x: -200, opacity: 0, duration: 0.45, ease: "power3.out" }, 0.2);
+    tl.to(".antes .traco", { strokeDashoffset: 0, duration: 0.35, ease: "power2.inOut" }, 0.7);
+    tl.from(".depois", { x: 200, opacity: 0, duration: 0.45, ease: "back.out(1.6)" }, 0.95);
+    tl.to(".depois .traco", { strokeDashoffset: 0, duration: 0.35, ease: "power2.out" }, 1.35);
+  } else if (D.tipo === "lista") {
+    tl.from(".tit", { y: 30, opacity: 0, duration: 0.35 }, 0.2);
+    palco.querySelectorAll(".it").forEach((it, i) => {
+      const t = 0.45 + i * 0.4;
+      tl.from(it, { x: -60, opacity: 0, duration: 0.3, ease: "power3.out" }, t);
+      tl.to(it.querySelector(".traco"), { strokeDashoffset: 0, duration: 0.25, ease: "power2.out" }, t + 0.2);
+    });
+  }
+  // saída: tudo junto, rápido (o vídeo corta seco pra pessoa)
+  tl.to([".centro", ".papel"], { opacity: 0, duration: 0.18, ease: "power1.in" }, Math.max(0.8, DUR - 0.18));
+  window.__timelines["main"] = tl;
+</script>
+</body>
+</html>

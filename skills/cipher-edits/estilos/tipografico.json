@@ -1,0 +1,44 @@
+{
+ "nome": "Tipográfico",
+ "frase": "tipografia animada: telas brancas (ou laranja) com frases enormes misturando letra fina e preta, bloco laranja e carimbo torto",
+ "referencia": "Reels de tipografia animada / kinetic type (ex.: @gabeberaldo, '20 animações de texto', dez/2026)",
+ "template": "tipografico.html",
+ "vars": {
+  "--claro": "#FFFFFF",
+  "--tinta": "#111111",
+  "--acento": "#F24A12"
+ },
+ "legenda": {
+  "fonte": "Inter",
+  "negrito": true,
+  "tamanho": 70,
+  "cor": "#FFFFFF",
+  "destaque": "#F24A12",
+  "maiusculas": true,
+  "max_palavras": 2,
+  "max_caracteres": 16,
+  "contorno": 0,
+  "sombra": 4,
+  "sombra_alfa": 80,
+  "desfoque": 0.5,
+  "espacamento": -3,
+  "y": 1240
+ },
+ "cor": {
+  "contraste": 1.03,
+  "saturacao": 0.95
+ },
+ "tipos": {
+  "frase": "{linhas[], fundo: claro|laranja, lado: esq|dir, carimbo}: tela cheia com a frase em linhas que enchem a largura. ~fino~ *forte* _médio_ [bloco laranja] {laranja}",
+  "palavra": "{texto, acento}: uma palavra que aparece letra por letra (acento = quantas letras do fim ficam laranja)",
+  "slot": "{texto}: palavra curta rolando como caça-níquel",
+  "carimbo": "{texto, x, y}: só o carimbo torto, transparente, por cima da pessoa"
+ },
+ "regras": [
+  "As telas 'frase' cobrem a pessoa (a voz continua): use nas frases-chave, 1,5–3 s cada, nunca duas seguidas iguais.",
+  "Misture pesos em cada frase: palavra fraca em ~fino~, palavra que importa em *forte* ou [bloco]. Máx. 5 linhas.",
+  "Fundo laranja só 1 vez a cada ~15 s (é o 'flash'); o resto em branco.",
+  "Legenda forte, maiúscula, 2 palavras, branca com a falada em laranja; esconda a legenda durante as telas cheias.",
+  "Cortes rápidos: troca visual a cada 2–3 s. Música animada −22 dB com a virada no fim do gancho."
+ ]
+}

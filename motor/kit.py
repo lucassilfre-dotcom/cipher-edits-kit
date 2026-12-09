@@ -251,14 +251,18 @@ def gerar_ass(plano, W, H, saida, janelas_divididas, bordas=()):
     ocultar = [tuple(x) for x in leg.get("ocultar", [])]
     bordas = sorted(set(round(b, 3) for b in bordas))
     maiusc = leg.get("maiusculas", True)
+    minusc = leg.get("minusculas", False)
+    neg = -1 if leg.get("negrito") else 0
+    esp = leg.get("espacamento", 0)
+    desfoque = f"\\blur{leg['desfoque']}" if leg.get("desfoque") else ""
     y_leg = int(leg.get("y", round(H * 0.64)))
     y_div = int(leg.get("y_dividida", H // 2))
     linhas = [
         "[Script Info]", "ScriptType: v4.00+", f"PlayResX: {W}", f"PlayResY: {H}", "WrapStyle: 2", "ScaledBorderAndShadow: yes", "",
         "[V4+ Styles]",
         "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
-        (f"Style: Leg,{fonte},{tam},{ass_cor(cor)},{ass_cor(cor)},{ass_cor(leg.get('cor_caixa', '#000000'), 0x40)},{ass_cor('#000000', 0x80)},0,0,0,0,100,100,0,0,3,12,0,5,60,60,0,1"
-         if caixa else f"Style: Leg,{fonte},{tam},{ass_cor(cor)},{ass_cor(cor)},{ass_cor(leg.get('cor_contorno', '#000000'))},{ass_cor('#000000', 0x80)},0,0,0,0,100,100,0,0,1,{contorno},{leg.get('sombra', 2)},5,60,60,0,1"),
+        (f"Style: Leg,{fonte},{tam},{ass_cor(cor)},{ass_cor(cor)},{ass_cor(leg.get('cor_caixa', '#000000'), 0x40)},{ass_cor('#000000', 0x80)},{neg},0,0,0,100,100,{esp},0,3,12,0,5,60,60,0,1"
+         if caixa else f"Style: Leg,{fonte},{tam},{ass_cor(cor)},{ass_cor(cor)},{ass_cor(leg.get('cor_contorno', '#000000'))},{ass_cor('#000000', leg.get('sombra_alfa', 0x80))},{neg},0,0,0,100,100,{esp},0,1,{contorno},{leg.get('sombra', 2)},5,60,60,0,1"),
         f"Style: Tit,{tit.get('fonte', fonte)},{int(tit.get('tamanho', 96 if H > W else 80))},{ass_cor(tit.get('cor', '#FFFFFF'))},{ass_cor('#FFFFFF')},{ass_cor(tit.get('fundo', '#000000'))},{ass_cor(tit.get('fundo', '#000000'), 0x30)},0,0,0,0,100,100,0,0,{3 if tit.get('caixa', True) else 1},{14 if tit.get('caixa', True) else 6},0,8,80,80,0,1",
         "", "[Events]", "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
     ]
@@ -277,7 +281,7 @@ def gerar_ass(plano, W, H, saida, janelas_divididas, bordas=()):
                 pedacos = [(pontos[i], pontos[i + 1]) for i in range(len(pontos) - 1)]
                 txt = []
                 for j, q in enumerate(bloco):
-                    w = q["texto"].upper() if maiusc else q["texto"]
+                    w = q["texto"].upper() if maiusc else (q["texto"].lower() if minusc else q["texto"])
                     w = w.replace("{", "(").replace("}", ")")
                     txt.append(f"{{\\c{ass_cor(destaque)}}}{w}{{\\c{ass_cor(cor)}}}" if j == k else w)
                 for n_p, (a, b) in enumerate(pedacos):
@@ -285,7 +289,7 @@ def gerar_ass(plano, W, H, saida, janelas_divididas, bordas=()):
                         continue
                     y = y_div if any(d0 <= (a + b) / 2 < d1 for d0, d1 in janelas_divididas) else y_leg
                     pop = "{\\fscx108\\fscy108\\t(0,90,\\fscx100\\fscy100)}" if (k == 0 and n_p == 0 and leg.get("pop", True)) else ""
-                    linhas.append(f"Dialogue: 0,{ass_tempo(a)},{ass_tempo(b)},Leg,,0,0,0,,{{\\pos({W // 2},{y})}}{pop}" + " ".join(txt))
+                    linhas.append(f"Dialogue: 0,{ass_tempo(a)},{ass_tempo(b)},Leg,,0,0,0,,{{\\pos({W // 2},{y}){desfoque}}}{pop}" + " ".join(txt))
     for chave in ("titulo", "titulo_final"):
         tt = plano.get(chave) or {}
         if not tt.get("texto"):
@@ -340,6 +344,7 @@ def renderizar(plano_arq):
         base_nome = "base0"
     brolls = plano.get("brolls", [])
     divididas = [(b["inicio"], b["fim"]) for b in brolls if b.get("modo") == "dividida"]
+    divididas += [(m["inicio"], m["inicio"] + info(rel(m["arquivo"]))["duracao"]) for m in plano.get("motions", []) if m.get("modo") == "dividida"]
     atual = base_nome
     if divididas:
         en = "+".join(f"between(t,{a},{b})" for a, b in divididas)
@@ -649,7 +654,7 @@ def criar_motion(tipo, estilo, saida, dados="{}", dur=3.0):
     if (pasta / "fonts").exists():
         shutil.rmtree(pasta / "fonts")
     shutil.copytree(FONTES, pasta / "fonts")
-    html = (sk / "motions" / "base.html").read_text(encoding="utf-8")
+    html = (sk / "motions" / est.get("template", "base.html")).read_text(encoding="utf-8")
     html = (html.replace("/*VARS*/", " ".join(f"{k}: {v};" for k, v in vars_.items()))
                 .replace("__CLASSES__", est.get("classes", ""))
                 .replace("__DUR__", f"{float(dur):g}")
