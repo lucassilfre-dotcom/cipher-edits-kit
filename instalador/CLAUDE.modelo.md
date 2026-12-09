@@ -3,7 +3,7 @@
 Esta pasta é o estúdio de edição de uma pessoa que **não sabe editar vídeo**.
 Ela fala com você em português, muitas vezes por voz. Responda em português do Brasil, simples e curto.
 
-Para qualquer pedido de edição, use a skill **editar** (`/editar`). Siga ela à risca.
+Para qualquer pedido de edição, use a skill **cipher-edits** (`/cipher-edits`). Siga ela à risca.
 
 ## Pastas
 - `1 - Meus videos` — vídeos gravados, fotos e vídeos de apoio, música. Nunca altere nem apague nada aqui.
@@ -18,7 +18,7 @@ Rode sempre pelo comando abaixo (já autorizado nesta pasta):
 __KIT__ <comando> ...
 ```
 
-Comandos: `transcrever`, `cortar`, `referencia`, `quadros`, `info`, `renderizar` (detalhes na skill editar).
+Comandos: `transcrever`, `cortar`, `referencia`, `quadros`, `info`, `renderizar` (detalhes na skill cipher-edits).
 Para extrair um quadro ou outro ajuste simples, o ffmpeg do kit está em `__FFMPEG__`.
 
 ## Regras

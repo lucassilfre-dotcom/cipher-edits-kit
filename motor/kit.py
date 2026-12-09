@@ -240,13 +240,16 @@ def blocos_legenda(palavras, max_palavras=3, max_chars=18):
     return blocos
 
 
-def gerar_ass(plano, W, H, saida, janelas_divididas):
+def gerar_ass(plano, W, H, saida, janelas_divididas, bordas=()):
     leg = plano.get("legenda") or {}
     tit = plano.get("titulo") or {}
     fonte = leg.get("fonte", "Montserrat ExtraBold")
     tam = int(leg.get("tamanho", 78 if H > W else 64))
     cor, destaque = leg.get("cor", "#FFFFFF"), leg.get("destaque", "#FFD400")
     contorno = leg.get("contorno", 6)
+    caixa = leg.get("caixa", False)
+    ocultar = [tuple(x) for x in leg.get("ocultar", [])]
+    bordas = sorted(set(round(b, 3) for b in bordas))
     maiusc = leg.get("maiusculas", True)
     y_leg = int(leg.get("y", round(H * 0.64)))
     y_div = int(leg.get("y_dividida", H // 2))
@@ -254,7 +257,8 @@ def gerar_ass(plano, W, H, saida, janelas_divididas):
         "[Script Info]", "ScriptType: v4.00+", f"PlayResX: {W}", f"PlayResY: {H}", "WrapStyle: 2", "ScaledBorderAndShadow: yes", "",
         "[V4+ Styles]",
         "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
-        f"Style: Leg,{fonte},{tam},{ass_cor(cor)},{ass_cor(cor)},{ass_cor('#000000')},{ass_cor('#000000', 0x80)},0,0,0,0,100,100,0,0,1,{contorno},2,5,60,60,0,1",
+        (f"Style: Leg,{fonte},{tam},{ass_cor(cor)},{ass_cor(cor)},{ass_cor(leg.get('cor_caixa', '#000000'), 0x40)},{ass_cor('#000000', 0x80)},0,0,0,0,100,100,0,0,3,12,0,5,60,60,0,1"
+         if caixa else f"Style: Leg,{fonte},{tam},{ass_cor(cor)},{ass_cor(cor)},{ass_cor(leg.get('cor_contorno', '#000000'))},{ass_cor('#000000', 0x80)},0,0,0,0,100,100,0,0,1,{contorno},{leg.get('sombra', 2)},5,60,60,0,1"),
         f"Style: Tit,{tit.get('fonte', fonte)},{int(tit.get('tamanho', 96 if H > W else 80))},{ass_cor(tit.get('cor', '#FFFFFF'))},{ass_cor('#FFFFFF')},{ass_cor(tit.get('fundo', '#000000'))},{ass_cor(tit.get('fundo', '#000000'), 0x30)},0,0,0,0,100,100,0,0,{3 if tit.get('caixa', True) else 1},{14 if tit.get('caixa', True) else 6},0,8,80,80,0,1",
         "", "[Events]", "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
     ]
@@ -268,15 +272,20 @@ def gerar_ass(plano, W, H, saida, janelas_divididas):
                 fim = bloco[k + 1]["inicio"] if k + 1 < len(bloco) else min(p["fim"] + 0.25, prox)
                 if fim - ini < 0.02:
                     continue
-                meio = (ini + fim) / 2
-                y = y_div if any(a <= meio < b for a, b in janelas_divididas) else y_leg
+                # corta a legenda nas bordas das imagens de apoio e zooms (tolerância zero)
+                pontos = [ini] + [b for b in bordas if ini < b < fim] + [fim]
+                pedacos = [(pontos[i], pontos[i + 1]) for i in range(len(pontos) - 1)]
                 txt = []
                 for j, q in enumerate(bloco):
                     w = q["texto"].upper() if maiusc else q["texto"]
                     w = w.replace("{", "(").replace("}", ")")
                     txt.append(f"{{\\c{ass_cor(destaque)}}}{w}{{\\c{ass_cor(cor)}}}" if j == k else w)
-                pop = "{\\fscx108\\fscy108\\t(0,90,\\fscx100\\fscy100)}" if k == 0 else ""
-                linhas.append(f"Dialogue: 0,{ass_tempo(ini)},{ass_tempo(fim)},Leg,,0,0,0,,{{\\pos({W // 2},{y})}}{pop}" + " ".join(txt))
+                for n_p, (a, b) in enumerate(pedacos):
+                    if b - a < 0.02 or any(o0 <= (a + b) / 2 < o1 for o0, o1 in ocultar):
+                        continue
+                    y = y_div if any(d0 <= (a + b) / 2 < d1 for d0, d1 in janelas_divididas) else y_leg
+                    pop = "{\\fscx108\\fscy108\\t(0,90,\\fscx100\\fscy100)}" if (k == 0 and n_p == 0 and leg.get("pop", True)) else ""
+                    linhas.append(f"Dialogue: 0,{ass_tempo(a)},{ass_tempo(b)},Leg,,0,0,0,,{{\\pos({W // 2},{y})}}{pop}" + " ".join(txt))
     for chave in ("titulo", "titulo_final"):
         tt = plano.get(chave) or {}
         if not tt.get("texto"):
@@ -311,13 +320,30 @@ def renderizar(plano_arq):
     rosto_y = plano.get("rosto_y", 0.35)  # altura do rosto no vídeo (0 = topo, 1 = base), usada na tela dividida
 
     entradas = ["-i", video]
-    filtros = [f"[0:v]fps={fps},{cobrir(int(W * zoom) // 2 * 2, int(H * zoom) // 2 * 2)},crop={W}:{H}[base0]"]
+    c = plano.get("cor") or {}
+    eq = f",eq=contrast={c.get('contraste', 1.0)}:saturation={c.get('saturacao', 1.0)}:brightness={c.get('brilho', 0.0)}:gamma={c.get('gama', 1.0)}" if c else ""
+    filtros = [f"[0:v]fps={fps},{cobrir(int(W * zoom) // 2 * 2, int(H * zoom) // 2 * 2)},crop={W}:{H}{eq}[base0]"]
+    zooms = plano.get("zooms", [])
+    if zooms:
+        filtros.append(f"[base0]split={len(zooms) + 1}" + "".join(f"[z{k}]" for k in range(len(zooms) + 1)))
+        atualz = "z0"
+        for k, zm in enumerate(zooms, 1):
+            e = zm.get("escala", 1.2)
+            cw, ch = int(W / e) // 2 * 2, int(H / e) // 2 * 2
+            cy = f"max(0,min({H}-{ch},{H}*{zm.get('rosto_y', rosto_y)}-{ch}/2.6))"
+            filtros.append(f"[z{k}]crop={cw}:{ch}:(iw-{cw})/2:'{cy}',scale={W}:{H}[zz{k}]")
+            filtros.append(f"[{atualz}][zz{k}]overlay=0:0:enable='between(t,{zm['inicio']:.3f},{zm['fim']:.3f})'[zo{k}]")
+            atualz = f"zo{k}"
+        filtros.append(f"[{atualz}]null[base0z]")
+        base_nome = "base0z"
+    else:
+        base_nome = "base0"
     brolls = plano.get("brolls", [])
     divididas = [(b["inicio"], b["fim"]) for b in brolls if b.get("modo") == "dividida"]
-    atual = "base0"
+    atual = base_nome
     if divididas:
         en = "+".join(f"between(t,{a},{b})" for a, b in divididas)
-        filtros.append(f"[base0]split[bA][bB]")
+        filtros.append(f"[{base_nome}]split[bA][bB]")
         # metade de baixo: o apresentador recortado na altura do rosto
         cy = f"max(0,min(ih-{H // 2},ih*{rosto_y}-{H // 4}))"
         filtros.append(f"[bB]crop={W}:{H // 2}:0:'{cy}'[meia]")
@@ -334,7 +360,7 @@ def renderizar(plano_arq):
             entradas += ["-ss", f"{b.get('de', 0):.3f}", "-t", f"{dur_b:.3f}", "-i", arq]
         bw, bh = (W, H // 2) if b.get("modo") == "dividida" else (W, H)
         zoomlento = ",zoompan=z='min(zoom+0.0008,1.08)':d=1:s=%dx%d:fps=%d" % (bw, bh, fps) if imagem else ""
-        filtros.append(f"[{n_in}:v]fps={fps},{cobrir(bw, bh)}{zoomlento},setpts=PTS-STARTPTS+{b['inicio']:.3f}/TB[b{k}]")
+        filtros.append(f"[{n_in}:v]fps={fps},{cobrir(bw, bh)}{zoomlento}{eq},setpts=PTS-STARTPTS+{b['inicio']:.3f}/TB[b{k}]")
         nova = f"ov{k}"
         filtros.append(f"[{atual}][b{k}]overlay=0:0:eof_action=pass:enable='between(t,{b['inicio']:.3f},{b['fim']:.3f})'[{nova}]")
         atual = nova
@@ -360,20 +386,36 @@ def renderizar(plano_arq):
         shutil.copy(rel(extra), fontes_trab)
     if (plano.get("legenda") or {}).get("palavras"):
         plano["legenda"]["palavras"] = rel(plano["legenda"]["palavras"])
-    gerar_ass(plano, W, H, trab / "legenda.ass", divididas)
+    bordas = [x for b in brolls for x in (b["inicio"], b["fim"])] + [x for z in zooms for x in (z["inicio"], z["fim"])]
+    gerar_ass(plano, W, H, trab / "legenda.ass", divididas, bordas)
     filtros.append(f"[{atual}]subtitles=legenda.ass:fontsdir=fonts,format=yuv420p[vfinal]")
 
     # áudio: voz normalizada + música baixa
     vol_voz = plano.get("volume_voz_db", 0)
-    filtros.append(f"[0:a]loudnorm=I=-14:TP=-1.5:LRA=11,volume={vol_voz}dB,aresample=48000[voz]")
+    limpa = "afftdn=nf=-28," if plano.get("limpar_voz") else ""
+    filtros.append(f"[0:a]{limpa}loudnorm=I=-14:TP=-1.5:LRA=11,volume={vol_voz}dB,aresample=48000[voz]")
     mus = plano.get("musica")
     if mus and mus.get("arquivo"):
         entradas += ["-stream_loop", "-1", "-i", rel(mus["arquivo"])]
         vol = mus.get("volume_db", -24)
         fo = mus.get("fade_saida", 1.5)
-        filtros.append(f"[{n_in}:a]atrim={mus.get('de', 0):.3f}:{mus.get('de', 0) + dur:.3f},asetpts=PTS-STARTPTS,volume={vol}dB,"
-                       f"afade=t=in:d=0.4,afade=t=out:st={max(0, dur - fo):.3f}:d={fo},aresample=48000[mus]")
-        filtros.append("[voz][mus]amix=inputs=2:duration=first:normalize=0[afinal]")
+        de = mus.get("de", 0)
+        atraso = 0.0
+        if "virada_no_arquivo" in mus:  # a virada da música cai no momento certo do vídeo
+            de = mus["virada_no_arquivo"] - mus.get("virada_no_video", 0)
+            if de < 0:
+                atraso, de = -de, 0
+        ini_m = mus.get("inicio_no_video", 0.0)
+        atraso += ini_m
+        adelay = f",adelay={int(atraso * 1000)}:all=1" if atraso > 0 else ""
+        filtros.append(f"[{n_in}:a]atrim={de:.3f}:{de + dur:.3f},asetpts=PTS-STARTPTS,volume={vol}dB,"
+                       f"afade=t=in:d=0.4{adelay},afade=t=out:st={max(0, dur - fo):.3f}:d={fo},aresample=48000[mus0]")
+        if mus.get("abaixar_sob_voz", True):
+            filtros.append("[voz]asplit[voz1][vozsc]")
+            filtros.append("[mus0][vozsc]sidechaincompress=threshold=0.02:ratio=4:attack=30:release=500:makeup=1[mus]")
+            filtros.append("[voz1][mus]amix=inputs=2:duration=first:normalize=0[afinal]")
+        else:
+            filtros.append("[voz][mus0]amix=inputs=2:duration=first:normalize=0[afinal]")
         n_in += 1
     else:
         filtros.append("[voz]anull[afinal]")
@@ -389,6 +431,51 @@ def renderizar(plano_arq):
     roda(cmd, cwd=trab)
     print(f"PRONTO: {saida}")
     folha(saida, trab / "conferencia.jpg", n=12)
+
+
+# ---------------------------------------------------------------- música e rosto
+def musica(arq):
+    """Mapa de energia da música (a cada 0,5 s) com sugestão de virada e de fim."""
+    import array, math
+    r = subprocess.run([bin_("ffmpeg"), "-v", "error", "-i", str(arq), "-ac", "1", "-ar", "8000", "-f", "s16le", "-"], capture_output=True)
+    if r.returncode != 0:
+        sys.exit("ERRO: não consegui ler a música.")
+    a = array.array("h", r.stdout)
+    passo = 4000
+    rms = [math.sqrt(sum(x * x for x in a[i:i + passo]) / max(1, len(a[i:i + passo]))) for i in range(0, len(a), passo)]
+    mx = max(rms) or 1
+    db = [20 * math.log10(max(x, 1) / mx) for x in rms]
+    print(f"Duração {len(a) / 8000:.1f}s. Energia (0 dB = máximo), cada linha = 2 s:")
+    for i in range(0, len(db), 4):
+        m = sum(db[i:i + 4]) / len(db[i:i + 4])
+        print(f"{i * 0.5:6.1f}s {'#' * max(0, int((m + 30) / 1.5)):<20} {m:5.1f} dB")
+    media = lambda i, n: sum(db[i:i + n]) / max(1, len(db[i:i + n]))
+    cands = [(media(i, 8) - media(i - 8, 8), i * 0.5) for i in range(8, len(db) - 8)]
+    salto, t = max(cands) if cands else (0, 0)
+    fim = next((i * 0.5 for i in range(len(db) - 1, 0, -1) if db[i] > -18), len(db) * 0.5)
+    print(f"Sugestão: virada em {t:.1f}s (sobe {salto:.1f} dB). Música forte até {fim:.1f}s.")
+    print('No plano: "musica": {"arquivo": ..., "virada_no_arquivo": %.1f, "virada_no_video": <fim do gancho>}' % t)
+
+
+def rosto(video):
+    """Folha com 3 quadros e linhas de altura (0–100%) para achar o rosto e a área livre."""
+    d = info(video)["duracao"]
+    trab = TRABALHO
+    trab.mkdir(parents=True, exist_ok=True)
+    linhas = ",".join(f"drawbox=x=0:y=ih*{k / 10}:w=iw:h=3:color=yellow@0.8:t=fill,"
+                      f"drawtext=fontfile=Montserrat-ExtraBold.ttf:text='{k * 10}':x=12:y=h*{k / 10}+6:fontsize=h/28:fontcolor=yellow:borderw=3"
+                      for k in range(1, 10))
+    saidas = []
+    for n, t in enumerate((d * 0.2, d * 0.5, d * 0.8)):
+        o = trab / f"rosto_{n}.jpg"
+        roda([bin_("ffmpeg"), "-y", "-v", "error", "-ss", f"{t:.2f}", "-i", str(Path(video).resolve()), "-frames:v", "1",
+              "-vf", f"scale=540:-2,{linhas}", str(o)], cwd=str(FONTES))
+        saidas.append(o)
+    final = trab / f"rosto_{Path(video).stem}.jpg"
+    roda([bin_("ffmpeg"), "-y", "-v", "error", *sum((["-i", str(o)] for o in saidas), []), "-filter_complex", "hstack=3", str(final)])
+    for o in saidas:
+        o.unlink()
+    print(f"Folha com linhas de altura: {final}. Anote onde fica o rosto (ex.: 25%–45%) e use rosto_y = centro/100.")
 
 
 # ---------------------------------------------------------------- atualizar (GitHub)
@@ -439,17 +526,18 @@ def atualizar(forcar=False):
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy(f, dest)
         # skill com os caminhos desta máquina
-        skill = Path.home() / ".claude" / "skills" / "editar"
+        shutil.rmtree(Path.home() / ".claude" / "skills" / "editar", ignore_errors=True)  # nome antigo
+        skill = Path.home() / ".claude" / "skills" / "cipher-edits"
         if skill.exists():
             shutil.rmtree(skill)
-        shutil.copytree(pacote / "skills" / "editar", skill)
+        shutil.copytree(pacote / "skills" / "cipher-edits", skill)
         txt = (skill / "SKILL.md").read_text(encoding="utf-8")
         txt = txt.replace("__PASTA__", _posix(BASE)).replace("__KIT__", _posix(kit_dir / "kit")).replace("__FFMPEG__", _posix(bin_("ffmpeg")))
         (skill / "SKILL.md").write_text(txt, encoding="utf-8")
     (kit_dir / "VERSAO").write_text(remota)
     shutil.rmtree(tmp, ignore_errors=True)
     extras()
-    print(f"OK: Cipher Edits atualizado para a versão {remota}. Leia de novo a skill editar antes de continuar.")
+    print(f"OK: Cipher Edits atualizado para a versão {remota}. Leia de novo a skill cipher-edits antes de continuar.")
 
 
 def _tem(nome):
@@ -533,6 +621,43 @@ def novo_motion(pasta, formato="9:16", duracao=3.0):
     print(f"OK: composição criada em {pasta}. Edite o index.html (fundo transparente, duração {duracao}s) e rode: motion")
 
 
+def _skill_dir():
+    return Path(os.environ.get("KIT_SKILL_DIR", Path.home() / ".claude" / "skills" / "cipher-edits"))
+
+
+def criar_motion(tipo, estilo, saida, dados="{}", dur=3.0):
+    """Motion pronto: tipo (gancho, numero, lista, cta, selo) no estilo escolhido, fundo transparente."""
+    sk = _skill_dir()
+    est_arq = sk / "estilos" / f"{estilo}.json"
+    if not est_arq.exists():
+        sys.exit(f"ERRO: estilo '{estilo}' não existe. Opções: " + ", ".join(p.stem for p in (sk / "estilos").glob("*.json")))
+    est = json.loads(est_arq.read_text(encoding="utf-8"))
+    d = json.loads(dados) if isinstance(dados, str) else dados
+    d["tipo"] = tipo
+    vars_ = dict(est["vars"])
+    if "y" in d:
+        vars_["--y"] = f"{int(d['y'])}px"
+    base = TRABALHO / "_motions" / "_base"
+    if not (base / "hyperframes.json").exists():
+        if base.exists():
+            shutil.rmtree(base)
+        novo_motion(base)
+    pasta = TRABALHO / "_motions" / Path(saida).stem
+    if pasta.exists():
+        shutil.rmtree(pasta)
+    shutil.copytree(base, pasta, ignore=shutil.ignore_patterns("node_modules", "renders"))
+    if (pasta / "fonts").exists():
+        shutil.rmtree(pasta / "fonts")
+    shutil.copytree(FONTES, pasta / "fonts")
+    html = (sk / "motions" / "base.html").read_text(encoding="utf-8")
+    html = (html.replace("/*VARS*/", " ".join(f"{k}: {v};" for k, v in vars_.items()))
+                .replace("__CLASSES__", est.get("classes", ""))
+                .replace("__DUR__", f"{float(dur):g}")
+                .replace("__DADOS__", json.dumps(d, ensure_ascii=False)))
+    (pasta / "index.html").write_text(html, encoding="utf-8")
+    motion(pasta, saida)
+
+
 def motion(pasta, saida):
     """Renderiza uma composição HyperFrames com fundo transparente (.mov) para pôr por cima do vídeo."""
     if not hf_bin():
@@ -554,8 +679,11 @@ def main():
     s = sub.add_parser("quadros"); s.add_argument("video"); s.add_argument("--n", type=int, default=12)
     s = sub.add_parser("info"); s.add_argument("arquivo")
     s = sub.add_parser("renderizar"); s.add_argument("plano")
+    s = sub.add_parser("musica"); s.add_argument("arquivo")
+    s = sub.add_parser("rosto"); s.add_argument("video")
     s = sub.add_parser("atualizar"); s.add_argument("--forcar", action="store_true")
     s = sub.add_parser("motion"); s.add_argument("pasta"); s.add_argument("saida")
+    s = sub.add_parser("criar-motion"); s.add_argument("tipo"); s.add_argument("estilo"); s.add_argument("saida"); s.add_argument("--dados", default="{}"); s.add_argument("--dur", type=float, default=3.0)
     s = sub.add_parser("novo-motion"); s.add_argument("pasta"); s.add_argument("--formato", default="9:16")
     a = ap.parse_args()
     if a.cmd == "transcrever": transcrever(a.video, a.idioma)
@@ -564,8 +692,11 @@ def main():
     elif a.cmd == "quadros": folha(a.video, TRABALHO / f"quadros_{Path(a.video).stem}.jpg", a.n)
     elif a.cmd == "info": print(json.dumps(info(a.arquivo), ensure_ascii=False, indent=1))
     elif a.cmd == "renderizar": renderizar(a.plano)
+    elif a.cmd == "musica": musica(a.arquivo)
+    elif a.cmd == "rosto": rosto(a.video)
     elif a.cmd == "atualizar": atualizar(a.forcar)
     elif a.cmd == "motion": motion(a.pasta, a.saida)
+    elif a.cmd == "criar-motion": criar_motion(a.tipo, a.estilo, a.saida, a.dados, a.dur)
     elif a.cmd == "novo-motion": novo_motion(a.pasta, a.formato)
 
 

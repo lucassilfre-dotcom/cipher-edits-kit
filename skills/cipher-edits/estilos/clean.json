@@ -1,0 +1,41 @@
+{
+ "nome": "Clean",
+ "frase": "branco e amarelo, limpo, caixas brancas arredondadas — combina com quase tudo",
+ "vars": {
+  "--fonte": "Montserrat",
+  "--peso": "800",
+  "--texto": "#111",
+  "--fundo1": "#FFFFFF",
+  "--texto1": "#111111",
+  "--fundo2": "#FFFFFF",
+  "--texto2": "#111111",
+  "--destaque": "#FFD400",
+  "--texto-botao": "#111111",
+  "--raio": "22px",
+  "--raio-ico": "50%",
+  "--inclina": "0deg",
+  "--entrada": "sobe",
+  "--y": "420px",
+  "--dest2": "#111111",
+  "--dest2-bg": "#FFD400"
+ },
+ "classes": "sombra",
+ "legenda": {
+  "fonte": "Montserrat ExtraBold",
+  "cor": "#FFFFFF",
+  "destaque": "#FFD400",
+  "maiusculas": true,
+  "max_palavras": 3,
+  "tamanho": 76,
+  "contorno": 6
+ },
+ "titulo": {
+  "cor": "#111111",
+  "fundo": "#FFFFFF",
+  "caixa": true
+ },
+ "cor": {
+  "contraste": 1.04,
+  "saturacao": 1.08
+ }
+}

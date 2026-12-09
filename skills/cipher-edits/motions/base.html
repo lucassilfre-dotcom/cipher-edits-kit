@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="pt-BR" data-resolution="portrait">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=1080, height=1920" />
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+<style>
+@font-face { font-family: "Montserrat"; font-weight: 800; src: url("fonts/Montserrat-ExtraBold.ttf"); }
+@font-face { font-family: "Poppins"; font-weight: 700; src: url("fonts/Poppins-Bold.ttf"); }
+:root { /*VARS*/ }
+html, body { margin: 0; width: 1080px; height: 1920px; overflow: hidden; background: transparent; }
+#root { position: relative; width: 1080px; height: 1920px; }
+#palco { position: absolute; inset: 0; font-family: var(--fonte); color: var(--texto); }
+.bloco { position: absolute; left: 0; width: 1080px; top: var(--y); display: flex; flex-direction: column;
+         align-items: center; gap: 18px; transform: skewX(var(--inclina)); }
+.linha { padding: 14px 34px; border-radius: var(--raio); font-weight: var(--peso); text-transform: uppercase;
+         line-height: 1.02; text-align: center; letter-spacing: -0.5px; max-width: 900px; }
+.l1 { font-size: 58px; background: var(--fundo1); color: var(--texto1); }
+.l2 { font-size: 104px; background: var(--fundo2); color: var(--texto2); }
+.sombra .linha { box-shadow: 0 18px 50px rgba(0,0,0,.35); }
+.contorno .linha { -webkit-text-stroke: 0; text-shadow: 0 4px 0 rgba(0,0,0,.55), 0 0 28px rgba(0,0,0,.45); }
+.dest { color: var(--destaque); }
+.l2 .dest, .num .dest, .botao .dest { color: var(--dest2); background: var(--dest2-bg); padding: 0 10px; border-radius: 6px; }
+.num { font-size: 190px; line-height: .95; background: var(--fundo2); color: var(--texto2); padding: 10px 44px; border-radius: var(--raio); }
+.rot { font-size: 50px; }
+.item { display: flex; align-items: center; gap: 22px; font-size: 62px; font-weight: var(--peso); text-transform: uppercase;
+        background: var(--fundo1); color: var(--texto1); padding: 16px 34px 16px 20px; border-radius: var(--raio); min-width: 620px; }
+.ico { width: 66px; height: 66px; flex: none; border-radius: var(--raio-ico); background: var(--destaque); display: grid; place-items: center; }
+.ico svg { width: 40px; height: 40px; }
+.botao { font-size: 56px; background: var(--destaque); color: var(--texto-botao); padding: 22px 48px; border-radius: 999px; font-weight: var(--peso); text-transform: uppercase; }
+.selo { font-size: 64px; background: var(--destaque); color: var(--texto-botao); padding: 16px 40px; border-radius: var(--raio); transform: rotate(-4deg); text-transform: uppercase; }
+</style>
+</head>
+<body>
+<div id="root" data-composition-id="main" data-start="0" data-duration="__DUR__" data-width="1080" data-height="1920">
+  <div id="palco" class="clip __CLASSES__" data-start="0" data-duration="__DUR__" data-track-index="1"></div>
+</div>
+<script>
+  const D = __DADOS__;           // {tipo, linha1, linha2, destaque, numero, rotulo, itens[], botao, texto}
+  const DUR = __DUR__;
+  const palco = document.getElementById("palco");
+  const esc = s => String(s || "").replace(/[&<>]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+  // *palavra* vira destaque
+  const marca = s => esc(s).replace(/\*([^*]+)\*/g, '<span class="dest">$1</span>');
+  const CHECK = '<svg viewBox="0 0 24 24"><path d="M4 12.5l5 5L20 6.5" fill="none" stroke="var(--texto-botao)" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  let html = "";
+  if (D.tipo === "gancho") {
+    html = `<div class="bloco">${D.linha1 ? `<div class="linha l1">${marca(D.linha1)}</div>` : ""}<div class="linha l2">${marca(D.linha2)}</div></div>`;
+  } else if (D.tipo === "numero") {
+    html = `<div class="bloco"><div class="linha num">${marca(D.numero)}</div>${D.rotulo ? `<div class="linha l1 rot">${marca(D.rotulo)}</div>` : ""}</div>`;
+  } else if (D.tipo === "lista") {
+    html = `<div class="bloco">${D.titulo ? `<div class="linha l1">${marca(D.titulo)}</div>` : ""}${(D.itens || []).map(i => `<div class="item"><span class="ico">${CHECK}</span><span>${marca(i)}</span></div>`).join("")}</div>`;
+  } else if (D.tipo === "cta") {
+    html = `<div class="bloco"><div class="linha l2" style="font-size:84px">${marca(D.texto)}</div><div class="botao">${esc(D.botao || "Clique no link")}</div></div>`;
+  } else if (D.tipo === "selo") {
+    html = `<div class="bloco"><div class="selo">${marca(D.texto)}</div></div>`;
+  }
+  palco.innerHTML = html;
+  const filhos = Array.from(palco.querySelectorAll(".bloco > *"));
+  window.__timelines = window.__timelines || {};
+  const tl = gsap.timeline({ paused: true });
+  const E = getComputedStyle(document.documentElement).getPropertyValue("--entrada").trim() || "sobe";
+  const de = { sobe: { y: 60, opacity: 0 }, lado: { x: -120, opacity: 0 }, pop: { scale: 0.4, opacity: 0 } }[E] || { y: 60, opacity: 0 };
+  const ease = E === "pop" ? "back.out(2.2)" : "power3.out";
+  tl.from(filhos, { ...de, duration: 0.42, ease, stagger: 0.1 }, 0);
+  if (D.tipo === "numero") {
+    const alvo = palco.querySelector(".num");
+    const m = String(D.numero).match(/([\d.]+)/);
+    if (m && !/\*/.test(D.numero)) {
+      const final = m[1]; const n = parseFloat(final.replace(/\./g, "")); const o = { v: 0 };
+      tl.to(o, { v: n, duration: 0.8, ease: "power2.out", onUpdate: () => {
+        alvo.textContent = String(D.numero).replace(final, Math.round(o.v).toLocaleString("pt-BR")); } }, 0.1);
+    }
+  }
+  if (D.tipo === "selo") tl.to(".selo", { scale: 1.06, duration: 0.25, yoyo: true, repeat: 1, ease: "sine.inOut" }, 0.5);
+  tl.to(filhos.slice().reverse(), { y: -40, opacity: 0, duration: 0.28, ease: "power2.in", stagger: 0.05 }, Math.max(0.6, DUR - 0.4));
+  window.__timelines["main"] = tl;
+</script>
+</body>
+</html>

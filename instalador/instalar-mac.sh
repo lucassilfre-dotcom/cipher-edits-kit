@@ -54,8 +54,8 @@ exec "$KIT/env/bin/python3" "$KIT/motor/kit.py" "\$@"
 EOF
 chmod +x "$KIT/kit"
 mkdir -p "$HOME/.claude/skills"
-rm -rf "$HOME/.claude/skills/editar" && cp -R "$PACOTE/skills/editar" "$HOME/.claude/skills/editar"
-sed -i '' -e "s#__PASTA__#$PASTA#g" -e "s#__KIT__#$KIT/kit#g" -e "s#__FFMPEG__#$KIT/env/bin/ffmpeg#g" "$HOME/.claude/skills/editar/SKILL.md"
+rm -rf "$HOME/.claude/skills/editar" "$HOME/.claude/skills/cipher-edits" && cp -R "$PACOTE/skills/cipher-edits" "$HOME/.claude/skills/cipher-edits"
+sed -i '' -e "s#__PASTA__#$PASTA#g" -e "s#__KIT__#$KIT/kit#g" -e "s#__FFMPEG__#$KIT/env/bin/ffmpeg#g" "$HOME/.claude/skills/cipher-edits/SKILL.md"
 # libera o motor e a pasta em qualquer pasta aberta no Claude (sem ficar pedindo "Permitir")
 "$KIT/env/bin/python3" "$KIT/motor/permissoes.py" "$KIT/kit" "$KIT/env/bin/ffmpeg" "$KIT/env/bin/ffprobe" "$PASTA" >>"$LOG" 2>&1 || falha "não consegui liberar as permissões no Claude"
 
@@ -73,7 +73,7 @@ cat > "$PASTA/.claude/settings.json" <<EOF
       "Bash($KIT/env/bin/ffprobe:*)",
       "Bash(ls:*)",
       "Read($PASTA/**)",
-      "Read($HOME/.claude/skills/editar/**)"
+      "Read($HOME/.claude/skills/cipher-edits/**)"
     ]
   }
 }

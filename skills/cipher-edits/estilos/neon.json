@@ -1,0 +1,41 @@
+{
+ "nome": "Neon",
+ "frase": "verde-limão sobre escuro, moderno — tecnologia, dicas, jovem",
+ "vars": {
+  "--fonte": "Poppins",
+  "--peso": "700",
+  "--texto": "#fff",
+  "--fundo1": "rgba(10,10,10,.78)",
+  "--texto1": "#FFFFFF",
+  "--fundo2": "rgba(10,10,10,.82)",
+  "--texto2": "#FFFFFF",
+  "--destaque": "#90FF00",
+  "--texto-botao": "#0A0A0A",
+  "--raio": "18px",
+  "--raio-ico": "50%",
+  "--inclina": "0deg",
+  "--entrada": "pop",
+  "--y": "420px",
+  "--dest2": "#90FF00",
+  "--dest2-bg": "transparent"
+ },
+ "classes": "",
+ "legenda": {
+  "fonte": "Poppins Bold",
+  "cor": "#FFFFFF",
+  "destaque": "#90FF00",
+  "maiusculas": true,
+  "max_palavras": 3,
+  "tamanho": 72,
+  "contorno": 5
+ },
+ "titulo": {
+  "cor": "#90FF00",
+  "fundo": "#0A0A0A",
+  "caixa": true
+ },
+ "cor": {
+  "contraste": 1.06,
+  "saturacao": 1.1
+ }
+}

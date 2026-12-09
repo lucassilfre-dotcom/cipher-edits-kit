@@ -65,11 +65,11 @@ $KitB = ParaBash $Kit; $PastaB = ParaBash $Pasta
 [IO.File]::WriteAllText("$Kit\kit.cmd", "@echo off`r`nset KIT_EDICAO_PASTA=$Pasta`r`nset PYTHONUTF8=1`r`n`"$Kit\env\python.exe`" `"$Kit\motor\kit.py`" %*`r`n", $Utf8)
 $Skills = Join-Path $env:USERPROFILE ".claude\skills"
 New-Item -ItemType Directory -Force -Path $Skills | Out-Null
-if (Test-Path "$Skills\editar") { Remove-Item -Recurse -Force "$Skills\editar" }
-Copy-Item -Recurse "$Pacote\skills\editar" "$Skills\editar"
-$sk = [IO.File]::ReadAllText("$Skills\editar\SKILL.md", $Utf8)
+foreach ($v in "editar","cipher-edits") { if (Test-Path "$Skills\$v") { Remove-Item -Recurse -Force "$Skills\$v" } }
+Copy-Item -Recurse "$Pacote\skills\cipher-edits" "$Skills\cipher-edits"
+$sk = [IO.File]::ReadAllText("$Skills\cipher-edits\SKILL.md", $Utf8)
 $sk = $sk.Replace("__PASTA__", (ParaBash $Pasta)).Replace("__KIT__", "$(ParaBash $Kit)/kit").Replace("__FFMPEG__", "$(ParaBash $Kit)/env/Library/bin/ffmpeg.exe")
-[IO.File]::WriteAllText("$Skills\editar\SKILL.md", $sk, $Utf8)
+[IO.File]::WriteAllText("$Skills\cipher-edits\SKILL.md", $sk, $Utf8)
 & "$Kit\env\python.exe" "$Kit\motor\permissoes.py" "$(ParaBash $Kit)/kit" "$(ParaBash $Kit)/env/Library/bin/ffmpeg.exe" "$(ParaBash $Kit)/env/Library/bin/ffprobe.exe" "$Pasta" *>> $Log
 if ($LASTEXITCODE -ne 0) { Falha "nao consegui liberar as permissoes no Claude" }
 

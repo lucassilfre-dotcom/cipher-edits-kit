@@ -1,0 +1,41 @@
+{
+ "nome": "Impacto",
+ "frase": "preto e vermelho, letras inclinadas, forte — vendas, ofertas, carros",
+ "vars": {
+  "--fonte": "Montserrat",
+  "--peso": "800",
+  "--texto": "#fff",
+  "--fundo1": "#111111",
+  "--texto1": "#FFFFFF",
+  "--fundo2": "#E3192B",
+  "--texto2": "#FFFFFF",
+  "--destaque": "#E3192B",
+  "--texto-botao": "#FFFFFF",
+  "--raio": "4px",
+  "--raio-ico": "4px",
+  "--inclina": "-8deg",
+  "--entrada": "lado",
+  "--y": "420px",
+  "--dest2": "#FFFFFF",
+  "--dest2-bg": "#111111"
+ },
+ "classes": "sombra",
+ "legenda": {
+  "fonte": "Montserrat ExtraBold",
+  "cor": "#FFFFFF",
+  "destaque": "#FF2E3F",
+  "maiusculas": true,
+  "max_palavras": 2,
+  "tamanho": 82,
+  "contorno": 7
+ },
+ "titulo": {
+  "cor": "#FFFFFF",
+  "fundo": "#E3192B",
+  "caixa": true
+ },
+ "cor": {
+  "contraste": 1.08,
+  "saturacao": 1.05
+ }
+}
