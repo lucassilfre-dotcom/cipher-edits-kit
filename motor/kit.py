@@ -340,6 +340,16 @@ def renderizar(plano_arq):
         atual = nova
         n_in += 1
 
+    for k, m in enumerate(plano.get("motions", [])):
+        entradas += ["-i", rel(m["arquivo"])]
+        dm = info(rel(m["arquivo"]))["duracao"]
+        x, y = m.get("x", 0), m.get("y", 0)
+        escala = f",scale={m['largura']}:-2" if m.get("largura") else ""
+        filtros.append(f"[{n_in}:v]fps={fps},format=rgba{escala},setpts=PTS-STARTPTS+{m['inicio']:.3f}/TB[m{k}]")
+        filtros.append(f"[{atual}][m{k}]overlay={x}:{y}:eof_action=pass:enable='between(t,{m['inicio']:.3f},{m['inicio'] + dm:.3f})'[mo{k}]")
+        atual = f"mo{k}"
+        n_in += 1
+
     trab = TRABALHO / "_render"
     trab.mkdir(parents=True, exist_ok=True)
     fontes_trab = trab / "fonts"
@@ -404,6 +414,7 @@ def atualizar(forcar=False):
         return
     faltando = [n for n in ("ffmpeg", "ffprobe", "whisper-cli", "yt-dlp") if not _tem(n)] + ([] if MODELO.exists() else ["modelo"])
     if remota == local and not forcar and not faltando:
+        extras()
         print(f"Cipher Edits em dia (versão {local}).")
         return
     print(f"Atualizando Cipher Edits {local} -> {remota}...")
@@ -437,12 +448,101 @@ def atualizar(forcar=False):
         (skill / "SKILL.md").write_text(txt, encoding="utf-8")
     (kit_dir / "VERSAO").write_text(remota)
     shutil.rmtree(tmp, ignore_errors=True)
+    extras()
     print(f"OK: Cipher Edits atualizado para a versão {remota}. Leia de novo a skill editar antes de continuar.")
 
 
 def _tem(nome):
     env = AQUI.parent / "env"
     return any((d / (nome + EXE)).exists() for d in (env / "bin", env / "Library" / "bin", env / "Scripts", env))
+
+
+# ---------------------------------------------------------------- extras: HyperFrames (motions) + skills
+HF_VERSAO = "0.7.109"
+HF_SKILLS = ("hyperframes", "hyperframes-cli", "hyperframes-registry")
+
+
+def _node_bin(nome):
+    env = AQUI.parent / "env"
+    cands = [env / nome] if os.name != "nt" else [env / (nome + ".cmd"), env / (nome + ".exe")]
+    cands = [env / "bin" / nome] + cands
+    return next((str(c) for c in cands if c.exists()), None)
+
+
+def hf_bin():
+    d = AQUI.parent / "hf" / "node_modules" / ".bin"
+    for n in ("hyperframes.cmd", "hyperframes"):
+        if (d / n).exists():
+            return str(d / n)
+    return None
+
+
+def extras():
+    """Instala o que falta para motions: Node, HyperFrames, Chrome de render e as skills do HyperFrames."""
+    import urllib.request, zipfile, io
+    kit_dir = AQUI.parent
+    marca = kit_dir / "hf" / ".pronto"
+    skills = Path.home() / ".claude" / "skills"
+    falta_skill = [n for n in HF_SKILLS if not (skills / n / "SKILL.md").exists()]
+    if marca.exists() and marca.read_text().strip() == HF_VERSAO and not falta_skill:
+        return
+    print("Baixando o HyperFrames (motions animados) — só na primeira vez, alguns minutos...")
+    env = os.environ.copy()
+    if not _node_bin("node"):
+        mm = kit_dir / ("micromamba.exe" if os.name == "nt" else "micromamba")
+        roda([str(mm), "install", "-y", "-p", str(kit_dir / "env"), "-c", "conda-forge", "nodejs=22"],
+             env={**env, "MAMBA_ROOT_PREFIX": str(kit_dir / "mamba")})
+    node_dir = str(Path(_node_bin("node")).parent)
+    env["PATH"] = node_dir + os.pathsep + str(Path(bin_("ffmpeg")).parent) + os.pathsep + env.get("PATH", "")
+    hf = kit_dir / "hf"
+    hf.mkdir(exist_ok=True)
+    if not (hf / "package.json").exists():
+        (hf / "package.json").write_text('{"name":"cipher-edits-hf","private":true}')
+    if not hf_bin() or not marca.exists() or marca.read_text().strip() != HF_VERSAO:
+        roda([_node_bin("npm"), "install", "--no-audit", "--no-fund", f"hyperframes@{HF_VERSAO}"], cwd=hf, env=env)
+        roda([hf_bin(), "browser", "ensure"], cwd=hf, env=env)
+    # skills oficiais do HyperFrames (Apache-2.0), baixadas da fonte
+    if falta_skill or not marca.exists():
+        dados = urllib.request.urlopen("https://codeload.github.com/heygen-com/hyperframes/zip/refs/heads/main", timeout=180).read()
+        z = zipfile.ZipFile(io.BytesIO(dados))
+        raiz = z.namelist()[0].split("/")[0]
+        for nome in HF_SKILLS:
+            pre = f"{raiz}/skills/{nome}/"
+            if (skills / nome).exists():
+                shutil.rmtree(skills / nome)
+            for item in z.namelist():
+                if item.startswith(pre) and not item.endswith("/"):
+                    dest = skills / nome / item[len(pre):]
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    dest.write_bytes(z.read(item))
+    marca.write_text(HF_VERSAO)
+    print("OK: HyperFrames pronto (motions).")
+
+
+def novo_motion(pasta, formato="9:16", duracao=3.0):
+    """Cria uma composição HyperFrames vazia (fundo transparente) para um motion."""
+    if not hf_bin():
+        extras()
+    pasta = Path(pasta).resolve()
+    pasta.parent.mkdir(parents=True, exist_ok=True)
+    env = os.environ.copy()
+    env["PATH"] = str(Path(_node_bin("node")).parent) + os.pathsep + env.get("PATH", "")
+    env["HYPERFRAMES_SKIP_SKILLS"] = "1"
+    res = {"9:16": "portrait", "16:9": "landscape", "1:1": "square"}.get(formato, "portrait")
+    roda([hf_bin(), "init", pasta.name, "--example", "blank", "--resolution", res, "--non-interactive"], cwd=str(pasta.parent), env=env)
+    print(f"OK: composição criada em {pasta}. Edite o index.html (fundo transparente, duração {duracao}s) e rode: motion")
+
+
+def motion(pasta, saida):
+    """Renderiza uma composição HyperFrames com fundo transparente (.mov) para pôr por cima do vídeo."""
+    if not hf_bin():
+        extras()
+    env = os.environ.copy()
+    env["PATH"] = str(Path(_node_bin("node")).parent) + os.pathsep + str(Path(bin_("ffmpeg")).parent) + os.pathsep + env.get("PATH", "")
+    saida = str(Path(saida).resolve())
+    roda([hf_bin(), "render", "--format", "mov", "-o", saida, "--quiet"], cwd=str(Path(pasta).resolve()), env=env)
+    print(f"OK: motion com fundo transparente -> {saida}")
+    print(json.dumps(info(saida), ensure_ascii=False))
 
 
 def main():
@@ -455,6 +555,8 @@ def main():
     s = sub.add_parser("info"); s.add_argument("arquivo")
     s = sub.add_parser("renderizar"); s.add_argument("plano")
     s = sub.add_parser("atualizar"); s.add_argument("--forcar", action="store_true")
+    s = sub.add_parser("motion"); s.add_argument("pasta"); s.add_argument("saida")
+    s = sub.add_parser("novo-motion"); s.add_argument("pasta"); s.add_argument("--formato", default="9:16")
     a = ap.parse_args()
     if a.cmd == "transcrever": transcrever(a.video, a.idioma)
     elif a.cmd == "cortar": cortar(a.video, a.pausa, a.remover)
@@ -463,6 +565,8 @@ def main():
     elif a.cmd == "info": print(json.dumps(info(a.arquivo), ensure_ascii=False, indent=1))
     elif a.cmd == "renderizar": renderizar(a.plano)
     elif a.cmd == "atualizar": atualizar(a.forcar)
+    elif a.cmd == "motion": motion(a.pasta, a.saida)
+    elif a.cmd == "novo-motion": novo_motion(a.pasta, a.formato)
 
 
 if __name__ == "__main__":

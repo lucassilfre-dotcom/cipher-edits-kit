@@ -17,7 +17,12 @@ pessoa abrir programa, terminal ou arquivo de configuração. Você faz tudo.
 - Motor: `"__KIT__"`
 - ffmpeg do kit: `"__FFMPEG__"`
 
-**Primeiro passo de toda conversa:** rode `"__KIT__" atualizar`. Ele confere no GitHub se há versão nova
+**Primeiro passo de toda conversa (nesta ordem):**
+1. **Abrir a pasta no Claude:** se a ferramenta `mcp__ccd_directory__change_directory` existir e a conversa não estiver
+   na pasta da pessoa, chame-a com `path` = `__PASTA__`. A troca vale quando o seu turno termina; até lá use os
+   caminhos completos. (Sem essa ferramenta, siga com os caminhos completos, funciona igual.)
+2. **Atualizar e baixar o que falta:** rode `"__KIT__" atualizar` (em segundo plano se for a primeira vez: pode levar alguns minutos e você
+   avisa a pessoa "estou preparando o editor, só na primeira vez"). Ele confere no GitHub se há versão nova
 (skill, presets, motor) e instala o que faltar. Se ele disser "atualizado", leia este arquivo de novo antes de seguir.
 Se disser que está sem internet, siga normalmente.
 
@@ -115,6 +120,21 @@ Escreva `_trabalho/<nome>/plano.json` (todos os tempos em segundos do vídeo **j
 - 1,5 a 3 s cada. Nunca no primeiro 1,5 s (o rosto prende) nem nos últimos 2 s da chamada final.
 - Corte da imagem de apoio no começo de uma palavra (use o `inicio` da palavra), nunca no meio da fala.
 - Use só o que a pessoa colocou na pasta ou pediu. Para baixar algo da internet, pergunte antes.
+
+## 4b. Motions animados (HyperFrames)
+
+Use motions quando o vídeo pedir mais que título e legenda: número que sobe ("R$ 209,99"), lista que aparece item a
+item, seta apontando, selo "NOVO", chamada final animada. Um motion = um efeito de 2 a 5 s, fundo transparente,
+posto por cima do vídeo. No máximo 1 motion a cada 8–10 s; nunca em cima do rosto.
+
+1. Leia a skill **hyperframes** (já instalada pelo `atualizar`) antes de escrever o HTML.
+2. `"__KIT__" novo-motion "__PASTA__/_trabalho/<nome>/motions/<efeito>" --formato 9:16`
+3. Edite o `index.html`: fundo **transparente** (nada de cor no body/raiz), duração exata, animação GSAP com entrada
+   e saída, textos dentro da área segura, fontes do kit ou da pessoa. Cores: as da referência ou do preset.
+4. `"__KIT__" motion "<pasta do efeito>" "__PASTA__/_trabalho/<nome>/motions/<efeito>.mov"`
+5. Ponha no plano: `"motions": [{"arquivo": "motions/<efeito>.mov", "inicio": 12.3}]` (tempo do vídeo cortado;
+   opcionais `"x"`, `"y"`, `"largura"` para um motion menor que a tela).
+6. Confira um quadro do meio do motion depois de renderizar.
 
 ## 5. Renderizar e conferir (sempre, antes de mostrar)
 
