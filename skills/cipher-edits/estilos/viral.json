@@ -1,0 +1,44 @@
+{
+ "nome": "Viral",
+ "frase": "títulos virais: cada frase vira um título — palavras pequenas em cima, UMA palavra enorme amarela que entra com desfoque quando é falada, o resto pequeno embaixo",
+ "referencia": "pacotes de 'títulos virais' para CapCut/Premiere (dez/2026)",
+ "template": "viral.html",
+ "vars": {
+  "--chave": "#FFD60A",
+  "--texto": "#FFFFFF",
+  "--y": "1180px"
+ },
+ "legenda": {
+  "modo": "viral",
+  "fonte": "Montserrat ExtraBold",
+  "fonte_pequena": "Inter",
+  "tamanho": 170,
+  "tamanho_pequeno": 52,
+  "cor": "#FFFFFF",
+  "destaque": "#FFD60A",
+  "maiusculas": false,
+  "max_palavras": 6,
+  "max_caracteres": 34,
+  "espacamento": -4,
+  "y": 1260,
+  "y_dividida": 1450,
+  "chaves": []
+ },
+ "cor": {
+  "contraste": 1.08,
+  "saturacao": 0.9,
+  "brilho": -0.02
+ },
+ "tipos": {
+  "titulo": "{acima, chave, abaixo, entrada: sobe|direita|palavra}: o mesmo título em 3 níveis, maior, para a abertura (esconda a legenda no trecho)",
+  "largo": "{acima, chave}: variação em caixa alta larga ('UP SLIDE / SLIDE RIGHT'), para nomes e números"
+ },
+ "regras": [
+  "A legenda já É o título: não use outra legenda nem motions de texto por cima dela.",
+  "Escolha a palavra-chave de cada frase: a skill põe em legenda.chaves as palavras que importam (substantivo, número, verbo forte). Sem isso, o motor pega a palavra mais longa que não seja muleta.",
+  "Frases de 3–6 palavras; uma palavra-chave por frase, nunca duas.",
+  "A pessoa no centro, com o peito livre (o título fica na altura do peito, y≈1260); zoom 1,15–1,2 alternando a cada 3–5 s.",
+  "Cor contrastada e um pouco dessaturada; pode passar para preto e branco num trecho de impacto (cor.saturacao 0).",
+  "Abertura com o motion 'titulo' (maior); no resto do vídeo só a legenda viral. Música −24 dB."
+ ]
+}

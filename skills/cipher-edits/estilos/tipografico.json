@@ -1,7 +1,7 @@
 {
  "nome": "Tipográfico",
  "frase": "tipografia animada: telas brancas (ou laranja) com frases enormes misturando letra fina e preta, bloco laranja e carimbo torto",
- "referencia": "Reels de tipografia animada / kinetic type (ex.: @gabeberaldo, '20 animações de texto', dez/2026)",
+ "referencia": "Reels de tipografia animada / kinetic type",
  "template": "tipografico.html",
  "vars": {
   "--claro": "#FFFFFF",

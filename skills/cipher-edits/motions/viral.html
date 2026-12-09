@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="pt-BR" data-resolution="portrait">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=1080, height=1920" />
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+<!-- Estilo VIRAL: título em 3 níveis (entrada pequena / palavra-chave enorme / cauda pequena à direita). -->
+<style>
+@font-face { font-family: "Montserrat"; font-weight: 800; src: url("fonts/Montserrat-ExtraBold.ttf"); }
+@font-face { font-family: "Inter"; font-weight: 100 900; src: url("fonts/Inter.ttf"); }
+:root { /*VARS*/ }
+html, body { margin: 0; width: 1080px; height: 1920px; overflow: hidden; background: transparent; }
+#root { position: relative; width: 1080px; height: 1920px; }
+#palco { position: absolute; inset: 0; }
+.tit { position: absolute; left: 50%; top: var(--y); transform: translate(-50%, -50%); display: flex; flex-direction: column; }
+.acima, .abaixo { font-family: "Inter"; font-weight: 500; font-size: 54px; color: var(--texto); letter-spacing: -1px; text-shadow: 0 3px 18px rgba(0,0,0,.45); }
+.abaixo { align-self: flex-end; margin-top: -6px; }
+.chave { font-family: "Montserrat"; font-weight: 800; font-size: 210px; line-height: .9; color: var(--chave); letter-spacing: -8px; white-space: nowrap; text-shadow: 0 8px 40px rgba(0,0,0,.4); }
+.chave .p { display: inline-block; }
+.largo .chave { font-family: "Inter"; font-weight: 900; text-transform: uppercase; letter-spacing: 4px; color: #fff; font-size: 150px; }
+.largo .acima { font-weight: 800; text-transform: uppercase; letter-spacing: 1px; }
+</style>
+</head>
+<body>
+<div id="root" data-composition-id="main" data-start="0" data-duration="__DUR__" data-width="1080" data-height="1920">
+  <div id="palco" class="clip __CLASSES__" data-start="0" data-duration="__DUR__" data-track-index="1"></div>
+</div>
+<script>
+  const D = __DADOS__;
+  const DUR = __DUR__;
+  const palco = document.getElementById("palco");
+  const esc = s => String(s || "").replace(/[&<>]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+  if (D.tipo === "largo") palco.classList.add("largo");
+  const chave = String(D.chave || "");
+  palco.innerHTML = `<div class="tit">${D.acima ? `<div class="acima">${esc(D.acima)}</div>` : ""}<div class="chave">${[...chave].map(c => `<span class="p">${c === " " ? "&nbsp;" : esc(c)}</span>`).join("")}</div>${D.abaixo ? `<div class="abaixo">${esc(D.abaixo)}</div>` : ""}</div>`;
+  const ch = palco.querySelector(".chave");
+  const cabe = () => { ch.style.fontSize = ""; const b = parseFloat(getComputedStyle(ch).fontSize); const w = ch.getBoundingClientRect().width; if (w > 960) ch.style.fontSize = (b * 960 / w) + "px"; };
+  cabe(); document.fonts.ready.then(cabe);
+  window.__timelines = window.__timelines || {};
+  const tl = gsap.timeline({ paused: true });
+  const E = D.entrada || (D.tipo === "largo" ? "direita" : "sobe");
+  if (D.acima) tl.from(".acima", { opacity: 0, filter: "blur(10px)", y: 14, duration: 0.35, ease: "power2.out" }, 0);
+  if (E === "palavra") tl.from(".chave .p", { opacity: 0, y: 30, filter: "blur(6px)", duration: 0.22, stagger: 0.035, ease: "power3.out" }, 0.18);
+  else if (E === "direita") tl.from(".chave", { x: -160, opacity: 0, filter: "blur(16px)", duration: 0.45, ease: "power3.out" }, 0.15);
+  else tl.from(".chave", { y: 70, opacity: 0, filter: "blur(18px)", duration: 0.45, ease: "power3.out" }, 0.18);
+  if (D.abaixo) tl.from(".abaixo", { opacity: 0, filter: "blur(10px)", x: 20, duration: 0.35, ease: "power2.out" }, 0.45);
+  tl.to(".tit", { scale: 1.04, duration: DUR, ease: "none" }, 0);
+  tl.to(".tit", { opacity: 0, filter: "blur(12px)", duration: 0.22 }, Math.max(0.8, DUR - 0.22));
+  window.__timelines["main"] = tl;
+</script>
+</body>
+</html>

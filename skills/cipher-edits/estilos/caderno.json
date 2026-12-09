@@ -1,7 +1,7 @@
 {
  "nome": "Caderno",
  "frase": "tela dividida explicadora: papel de caderno em cima com recortes, medalha dourada, janelas de app e anotações à mão; a pessoa embaixo",
- "referencia": "Reels explicadores de IA/tech em tela dividida (ex.: @wellpires.ai, dez/2026)",
+ "referencia": "Reels explicadores de IA/tech em tela dividida",
  "template": "caderno.html",
  "vars": {
   "--papel": "#F2EFE8",

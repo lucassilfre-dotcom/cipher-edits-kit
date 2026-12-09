@@ -240,6 +240,57 @@ def blocos_legenda(palavras, max_palavras=3, max_chars=18):
     return blocos
 
 
+PARADAS = set("a o e é de da do das dos que pra para por com sem um uma uns umas no na nos nas em ao à se eu você ele ela isso esse essa este esta aqui ali lá mais muito já não sim tem ter vai vou foi ser são está tá the to of".split())
+
+
+def eventos_viral(leg, palavras, W, H, ocultar, bordas, janelas, cor, destaque):
+    """Legenda "título viral": em cada frase, palavras de entrada pequenas em cima, UMA palavra-chave enorme
+    (entra com desfoque subindo quando é falada) e o resto pequeno embaixo, alinhado à direita."""
+    grande = int(leg.get("tamanho", 150)); peq = int(leg.get("tamanho_pequeno", 46))
+    y0 = int(leg.get("y", round(H * 0.66))); y_div = int(leg.get("y_dividida", H // 2 + 220))
+    chaves = {c.lower().strip(".,!?") for c in leg.get("chaves", [])}
+    limpa = lambda t: t.replace("{", "(").replace("}", ")")
+    caixa_txt = (lambda t: t.upper()) if leg.get("maiusculas") else (lambda t: t.lower())
+    out = []
+    blocos = blocos_legenda(palavras, leg.get("max_palavras", 6), leg.get("max_caracteres", 34))
+    for nb, bl in enumerate(blocos):
+        a = bl[0]["inicio"]
+        prox = blocos[nb + 1][0]["inicio"] if nb + 1 < len(blocos) else 1e9
+        b = min(bl[-1]["fim"] + 0.3, prox)
+        nucleo = lambda w: w["texto"].lower().strip(".,!?;:")
+        cands = [i for i, w in enumerate(bl) if nucleo(w) in chaves] or \
+                sorted(range(len(bl)), key=lambda i: (nucleo(bl[i]) not in PARADAS, len(nucleo(bl[i]))), reverse=True)
+        k = cands[0]
+        chave = caixa_txt(bl[k]["texto"].strip(",;:"))
+        lead = caixa_txt(" ".join(w["texto"] for w in bl[:k]))
+        cauda = caixa_txt(" ".join(w["texto"] for w in bl[k + 1:]))
+        tam = int(min(grande, 940 / max(1, len(chave) * 0.6)))
+        meia = len(chave) * tam * 0.3   # meia largura aproximada da palavra-chave
+        pontos = sorted({a, b, *[x for x in bordas if a < x < b]})
+        for n_p in range(len(pontos) - 1):
+            pa, pb = pontos[n_p], pontos[n_p + 1]
+            if pb - pa < 0.02 or any(o0 <= (pa + pb) / 2 < o1 for o0, o1 in ocultar):
+                continue
+            y = y_div if any(d0 <= (pa + pb) / 2 < d1 for d0, d1 in janelas) else y0
+            ent = n_p == 0
+            x_esq, x_dir = int(W / 2 - meia), int(W / 2 + meia)
+            if lead:
+                anim = "\\fad(120,0)\\blur4\\t(0,160,\\blur0)" if ent else ""
+                out.append(f"Dialogue: 0,{ass_tempo(pa)},{ass_tempo(pb)},Vp,,0,0,0,,{{\\an1\\pos({max(70, x_esq)},{int(y - tam * 0.78)}){anim}}}{limpa(lead)}")
+            ki = max(pa, bl[k]["inicio"]) if ent else pa
+            if ki < pb:
+                anim = f"\\move({W // 2},{y + 34},{W // 2},{y},0,200)\\fad(90,0)\\blur8\\t(0,200,\\blur0)" if (ent or ki > pa) else f"\\pos({W // 2},{y})"
+                out.append(f"Dialogue: 1,{ass_tempo(ki)},{ass_tempo(pb)},Vg,,0,0,0,,{{\\an5\\fs{tam}{anim}}}{limpa(chave)}")
+            if cauda:
+                ci = max(pa, bl[k + 1]["inicio"]) if ent else pa
+                if ci < pb:
+                    anim = "\\fad(120,0)\\blur4\\t(0,160,\\blur0)" if (ent or ci > pa) else ""
+                    out.append(f"Dialogue: 0,{ass_tempo(ci)},{ass_tempo(pb)},Vp,,0,0,0,,{{\\an9\\pos({min(W - 70, x_dir)},{int(y + tam * 0.5)}){anim}}}{limpa(cauda)}")
+    estilos = [f"Style: Vp,{leg.get('fonte_pequena', 'Inter')},{peq},{ass_cor(cor)},{ass_cor(cor)},{ass_cor('#000000')},{ass_cor('#000000', 0x70)},0,0,0,0,100,100,-1,0,1,0,2,5,60,60,0,1",
+               f"Style: Vg,{leg.get('fonte', 'Montserrat ExtraBold')},{grande},{ass_cor(destaque)},{ass_cor(destaque)},{ass_cor('#000000')},{ass_cor('#000000', 0x60)},0,0,0,0,100,100,{leg.get('espacamento', -3)},0,1,0,3,5,60,60,0,1"]
+    return estilos, out
+
+
 def gerar_ass(plano, W, H, saida, janelas_divididas, bordas=()):
     leg = plano.get("legenda") or {}
     tit = plano.get("titulo") or {}
@@ -266,7 +317,13 @@ def gerar_ass(plano, W, H, saida, janelas_divididas, bordas=()):
         f"Style: Tit,{tit.get('fonte', fonte)},{int(tit.get('tamanho', 96 if H > W else 80))},{ass_cor(tit.get('cor', '#FFFFFF'))},{ass_cor('#FFFFFF')},{ass_cor(tit.get('fundo', '#000000'))},{ass_cor(tit.get('fundo', '#000000'), 0x30)},0,0,0,0,100,100,0,0,{3 if tit.get('caixa', True) else 1},{14 if tit.get('caixa', True) else 6},0,8,80,80,0,1",
         "", "[Events]", "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
     ]
-    if leg.get("ativa", True) and leg.get("palavras"):
+    if leg.get("ativa", True) and leg.get("palavras") and leg.get("modo") == "viral":
+        palavras = json.loads(Path(leg["palavras"]).read_text(encoding="utf-8"))
+        est_v, ev = eventos_viral(leg, palavras, W, H, ocultar, bordas, janelas_divididas, cor, destaque)
+        i = linhas.index("[Events]") - 1
+        linhas[i:i] = est_v
+        linhas += ev
+    elif leg.get("ativa", True) and leg.get("palavras"):
         palavras = json.loads(Path(leg["palavras"]).read_text(encoding="utf-8"))
         blocos = blocos_legenda(palavras, leg.get("max_palavras", 3), leg.get("max_caracteres", 18))
         for nb, bloco in enumerate(blocos):

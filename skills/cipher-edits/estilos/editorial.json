@@ -1,7 +1,7 @@
 {
  "nome": "Editorial",
  "frase": "cinematográfico: cor quente e lavada, título condensado gigante amarelo-pálido acima da cabeça, subtítulo serifado itálico, barra verde, legenda pequena",
- "referencia": "Reels de educadores de edição com cara de cinema (ex.: @jeffoeditor e @omarcosvianna, 2026)",
+ "referencia": "Reels de educadores de edição com cara de cinema",
  "template": "editorial.html",
  "vars": {
   "--titulo": "#F4E38C",

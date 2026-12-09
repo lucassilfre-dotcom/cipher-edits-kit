@@ -10,6 +10,7 @@ cada um tem o próprio template de motions (`motions/<estilo>.html`), a própria
 | `caderno` | Tela dividida explicadora: papel de caderno em cima com recortes, medalha dourada, janelas de app e anotações à mão; você embaixo | Reels explicadores de IA/tech |
 | `editorial` | Cara de cinema: cor quente e lavada, título gigante amarelo acima da cabeça, legenda pequena e elegante | Reels de educadores de edição |
 | `tipografico` | Tipografia animada: telas brancas ou laranja com frases enormes, letra fina e grossa misturadas, carimbo | Reels de tipografia animada |
+| `viral` | Títulos virais: cada frase vira um título, com uma palavra enorme amarela que entra quando é falada | Pacotes de títulos virais para CapCut/Premiere |
 
 Prévias: `previas/<estilo>.jpg` (todos os motions do estilo sobre um fundo neutro). Mostre a prévia antes de a pessoa escolher.
 
@@ -17,15 +18,15 @@ Prévias: `previas/<estilo>.jpg` (todos os motions do estilo sobre um fundo neut
 
 Os modelos de vídeo falam em PAPÉIS (abertura, número, lista…). Use o tipo do estilo escolhido:
 
-| Papel | caderno | editorial | tipografico |
-| --- | --- | --- | --- |
-| Abertura / título | `titulo` | `titulo` | `frase` |
-| Começo de cada parte | `medalha` | `lista` (títulos que trocam) | `slot` |
-| Número / preço / resultado | `numero` | `numero` | `palavra` ou `frase` |
-| Lista de itens | `lista` | `lista` | `frase` (uma linha por item) |
-| Comparação | `antes_depois` | `titulo` com 2 linhas | `frase` com `~antes~` e `*depois*` |
-| Palavra-chave / destaque | `janela` (mostra o que foi feito) | `palavra` ou `tarja` | `carimbo` ou `palavra` |
-| Chamada final | `titulo` ("Comenta X") | `titulo` + `sub` | `frase` laranja + `carimbo` |
+| Papel | caderno | editorial | tipografico | viral |
+| --- | --- | --- | --- | --- |
+| Abertura / título | `titulo` | `titulo` | `frase` | `titulo` |
+| Começo de cada parte | `medalha` | `lista` (títulos que trocam) | `slot` | `largo` |
+| Número / preço / resultado | `numero` | `numero` | `palavra` ou `frase` | `largo` |
+| Lista de itens | `lista` | `lista` | `frase` (uma linha por item) | a própria legenda |
+| Comparação | `antes_depois` | `titulo` com 2 linhas | `frase` com `~antes~` e `*depois*` | a própria legenda |
+| Palavra-chave / destaque | `janela` (mostra o que foi feito) | `palavra` ou `tarja` | `carimbo` ou `palavra` | `legenda.chaves` |
+| Chamada final | `titulo` ("Comenta X") | `titulo` + `sub` | `frase` laranja + `carimbo` | `titulo` |
 
 Dados de cada tipo: campo `tipos` do JSON do estilo. `*palavra*` = destaque na cor do estilo.
 
@@ -38,6 +39,7 @@ KIT criar-motion titulo editorial _trabalho/<nome>/motions/abertura.mov --dados 
 No plano: `"motions": [{"arquivo": "motions/abertura.mov", "inicio": 0.0}]`.
 - **caderno**: todo motion leva `"modo": "dividida"` (a pessoa desce para a metade de baixo enquanto o papel está em cima).
 - **editorial** `palavra`/`tarja` e **tipografico** `frase`/`palavra`/`slot`: esconda a legenda nesse trecho (`legenda.ocultar`).
+- **viral**: a legenda É o título (`legenda.modo: "viral"`); ponha em `legenda.chaves` a palavra que importa de cada frase.
 - Copie `legenda` e `cor` do JSON do estilo para o plano (a skill faz isso sempre).
 
 ## Criar um estilo novo
