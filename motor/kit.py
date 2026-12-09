@@ -396,7 +396,9 @@ def atualizar(forcar=False):
     kit_dir = AQUI.parent
     local = (kit_dir / "VERSAO").read_text().strip() if (kit_dir / "VERSAO").exists() else "0"
     try:
-        remota = urllib.request.urlopen(f"https://raw.githubusercontent.com/{REPO}/main/VERSAO", timeout=10).read().decode().strip()
+        req = urllib.request.Request(f"https://api.github.com/repos/{REPO}/contents/VERSAO?ref=main",
+                                     headers={"Accept": "application/vnd.github.raw", "User-Agent": "cipher-edits"})
+        remota = urllib.request.urlopen(req, timeout=10).read().decode().strip()
     except Exception as e:
         print(f"Sem internet para conferir atualização ({e.__class__.__name__}); seguindo com a versão {local}.")
         return
