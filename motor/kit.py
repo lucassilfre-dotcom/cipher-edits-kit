@@ -1,0 +1,467 @@
+#!/usr/bin/env python3
+"""Motor do Kit de Edição com IA (Cipher Insight).
+
+O Claude decide (o que cortar, onde entra cada B-roll, qual preset);
+este script faz o trabalho pesado com ffmpeg + whisper.cpp, igual no Mac e no Windows.
+
+Comandos:
+  transcrever VIDEO                     -> _trabalho/<nome>/palavras.json
+  cortar VIDEO [--pausa 0.35] [--remover 12-18,40-41]
+                                        -> video sem pausas/erros + palavras retimadas
+  referencia ARQUIVO_OU_LINK            -> baixa (se for link) e gera folha de quadros
+  quadros VIDEO [--n 12]                -> folha de quadros (para o Claude conferir)
+  info ARQUIVO                          -> duração, tamanho, fps
+  renderizar PLANO.json                 -> MP4 final em "3 - Prontos"
+"""
+import argparse, json, os, re, shutil, subprocess, sys, tempfile
+from pathlib import Path
+
+AQUI = Path(__file__).resolve().parent
+FONTES = AQUI / "fonts"
+BASE = Path(os.environ.get("KIT_EDICAO_PASTA", Path.home() / "Desktop" / "Cipher Edits"))
+TRABALHO = BASE / "_trabalho"
+PRONTOS = BASE / "3 - Prontos"
+REFS = BASE / "2 - Referencias"
+MODELO = Path(os.environ.get("KIT_EDICAO_MODELO", AQUI.parent / "modelos" / "ggml-small.bin"))
+EXE = ".exe" if os.name == "nt" else ""
+
+
+def bin_(nome):
+    """Acha o executável no ambiente do kit (env/bin ou env/Library/bin no Windows)."""
+    env = AQUI.parent / "env"
+    for d in (env / "bin", env / "Library" / "bin", env / "Scripts", env):
+        p = d / (nome + EXE)
+        if p.exists():
+            return str(p)
+    achado = shutil.which(nome)
+    if achado:
+        return achado
+    sys.exit(f"ERRO: não achei o programa '{nome}'. Rode o instalador de novo.")
+
+
+def roda(cmd, **kw):
+    r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", **kw)
+    if r.returncode != 0:
+        sys.exit(f"ERRO ao rodar {Path(cmd[0]).name}:\n{r.stderr[-2500:]}")
+    return r
+
+
+def info(arq):
+    r = roda([bin_("ffprobe"), "-v", "error", "-print_format", "json", "-show_streams", "-show_format", str(arq)])
+    d = json.loads(r.stdout)
+    v = next((s for s in d["streams"] if s["codec_type"] == "video"), None)
+    out = {"duracao": round(float(d["format"]["duration"]), 3), "tem_audio": any(s["codec_type"] == "audio" for s in d["streams"])}
+    if v:
+        w, h = int(v["width"]), int(v["height"])
+        rot = int((v.get("tags") or {}).get("rotate", 0) or 0)
+        for sd in v.get("side_data_list", []) or []:
+            if "rotation" in sd:
+                rot = int(sd["rotation"])
+        if abs(rot) in (90, 270):
+            w, h = h, w
+        num, den = v.get("avg_frame_rate", "30/1").split("/")
+        out.update(largura=w, altura=h, fps=round(float(num) / float(den or 1), 3) if float(den or 1) else 30)
+    return out
+
+
+def pasta_trab(video):
+    p = TRABALHO / Path(video).stem
+    p.mkdir(parents=True, exist_ok=True)
+    return p
+
+
+# ---------------------------------------------------------------- transcrever
+def transcrever(video, idioma="pt"):
+    trab = pasta_trab(video)
+    wav = trab / "audio.wav"
+    roda([bin_("ffmpeg"), "-y", "-v", "error", "-i", str(video), "-vn", "-ac", "1", "-ar", "16000", str(wav)])
+    if not MODELO.exists():
+        sys.exit(f"ERRO: modelo de transcrição não encontrado em {MODELO}. Rode o instalador de novo.")
+    saida = trab / "whisper"
+    roda([bin_("whisper-cli"), "-m", str(MODELO), "-l", idioma, "-ml", "1", "-sow", "-oj", "-of", str(saida), "-np", "-f", str(wav)])
+    segs = json.loads((trab / "whisper.json").read_text(encoding="utf-8", errors="replace"))["transcription"]
+    palavras = []
+    for s in segs:
+        t = s["text"].strip()
+        if not t or re.fullmatch(r"\[.*\]|\(.*\)", t):
+            continue
+        a, b = s["offsets"]["from"] / 1000, s["offsets"]["to"] / 1000
+        if palavras and not re.match(r"[\wÀ-ÿ]", t):  # pontuação solta gruda na anterior
+            palavras[-1]["texto"] += t
+            continue
+        palavras.append({"i": len(palavras), "texto": t, "inicio": round(a, 3), "fim": round(max(b, a + 0.05), 3)})
+    (trab / "palavras.json").write_text(json.dumps(palavras, ensure_ascii=False, indent=0), encoding="utf-8")
+    wav.unlink(missing_ok=True)
+    print(f"OK: {len(palavras)} palavras -> {trab / 'palavras.json'}")
+    print(texto_com_indices(palavras))
+
+
+def texto_com_indices(palavras, por_linha=12):
+    linhas = []
+    for k in range(0, len(palavras), por_linha):
+        bloco = palavras[k:k + por_linha]
+        linhas.append(f"[{bloco[0]['i']}–{bloco[-1]['i']} | {bloco[0]['inicio']:.1f}s] " + " ".join(p["texto"] for p in bloco))
+    return "\n".join(linhas)
+
+
+# ---------------------------------------------------------------- cortar
+def faixas(spec):
+    fora = set()
+    for parte in filter(None, (spec or "").replace(" ", "").split(",")):
+        a, _, b = parte.partition("-")
+        fora.update(range(int(a), int(b or a) + 1))
+    return fora
+
+
+def cortar(video, pausa=0.35, remover="", folga_antes=0.08, folga_depois=0.15):
+    trab = pasta_trab(video)
+    palavras = json.loads((trab / "palavras.json").read_text(encoding="utf-8"))
+    fora = faixas(remover)
+    dur = info(video)["duracao"]
+    if not [p for p in palavras if p["i"] not in fora]:
+        sys.exit("ERRO: nada sobrou depois do corte.")
+    # 1) silêncios de verdade, medidos no áudio (o Whisper estica as palavras por cima das pausas)
+    # limiar relativo ao volume médio da gravação (carro, rua e ventilador têm ruído de fundo alto)
+    rv = subprocess.run([bin_("ffmpeg"), "-v", "info", "-i", str(video), "-vn", "-af", "volumedetect", "-f", "null", "-"],
+                        capture_output=True, text=True, encoding="utf-8", errors="replace")
+    m = re.search(r"mean_volume: (-?[\d.]+)", rv.stderr)
+    limiar = min(-25.0, float(m.group(1)) - 9) if m else -35.0
+    r = subprocess.run([bin_("ffmpeg"), "-v", "info", "-i", str(video), "-vn", "-af", f"silencedetect=n={limiar:.1f}dB:d={pausa}", "-f", "null", "-"],
+                       capture_output=True, text=True, encoding="utf-8", errors="replace")
+    ini_s = [float(x) for x in re.findall(r"silence_start: ([\d.]+)", r.stderr)]
+    fim_s = [float(x) for x in re.findall(r"silence_end: ([\d.]+)", r.stderr)]
+    remover_t = []
+    for k, a in enumerate(ini_s):
+        b = fim_s[k] if k < len(fim_s) else dur
+        a2, b2 = a + folga_depois, b - folga_antes
+        if b2 - a2 > 0.05:
+            remover_t.append((a2, b2))
+    # 2) palavras que o Claude mandou tirar (erros, bastidor, repetição)
+    for p in palavras:
+        if p["i"] in fora:
+            remover_t.append((p["inicio"], p["fim"]))
+    # início antes da 1ª fala e fim depois da última
+    fala = [p for p in palavras if p["i"] not in fora]
+    remover_t += [(0, max(0, fala[0]["inicio"] - folga_antes)), (min(dur, fala[-1]["fim"] + folga_depois + 0.2), dur)]
+    remover_t.sort()
+    trechos, t = [], 0.0
+    for a, b in remover_t:
+        if a > t + 0.08:
+            trechos.append([t, a])
+        t = max(t, b)
+    if dur > t + 0.08:
+        trechos.append([t, dur])
+    # novo tempo das palavras (mapeia pelo trecho onde cada palavra começa)
+    def mapa(x):
+        acc = 0.0
+        for a, b in trechos:
+            if x < a:
+                return acc
+            if x <= b:
+                return acc + x - a
+            acc += b - a
+        return acc
+    novas = []
+    for p in fala:
+        a, b = mapa(p["inicio"]), mapa(p["fim"])
+        if b - a < 0.04:
+            continue
+        novas.append({"i": len(novas), "texto": p["texto"], "inicio": round(a, 3), "fim": round(b, 3)})
+    t0 = sum(b - a for a, b in trechos)
+    # render
+    partes = []
+    for k, (a, b) in enumerate(trechos):
+        partes.append(f"[0:v]trim={a:.3f}:{b:.3f},setpts=PTS-STARTPTS[v{k}];[0:a]atrim={a:.3f}:{b:.3f},asetpts=PTS-STARTPTS,afade=t=in:d=0.01,afade=t=out:st={max(0, b - a - 0.012):.3f}:d=0.012[a{k}]")
+    concat = "".join(f"[v{k}][a{k}]" for k in range(len(trechos))) + f"concat=n={len(trechos)}:v=1:a=1[v][a]"
+    script = trab / "corte.txt"
+    script.write_text(";".join(partes) + ";" + concat, encoding="utf-8")
+    saida = trab / "cortado.mp4"
+    roda([bin_("ffmpeg"), "-y", "-v", "error", "-i", str(video), "-/filter_complex", str(script), "-map", "[v]", "-map", "[a]",
+          "-c:v", "libx264", "-preset", "veryfast", "-crf", "16", "-c:a", "aac", "-b:a", "256k", str(saida)])
+    (trab / "palavras_cortado.json").write_text(json.dumps(novas, ensure_ascii=False, indent=0), encoding="utf-8")
+    print(f"OK: {dur:.1f}s -> {t0:.1f}s ({len(trechos)} trechos). Vídeo: {saida}")
+    print(f"Palavras retimadas: {trab / 'palavras_cortado.json'}")
+    print(texto_com_indices(novas))
+
+
+# ---------------------------------------------------------------- referencia / quadros
+def folha(video, saida, n=12, largura=360):
+    d = info(video)["duracao"]
+    cols = 4
+    linhas = (n + cols - 1) // cols
+    fps = n / max(d, 0.1)
+    roda([bin_("ffmpeg"), "-y", "-v", "error", "-i", str(video), "-vf",
+          f"fps={fps:.5f},scale={largura}:-2,tile={cols}x{linhas}:padding=6:color=white", "-frames:v", "1", str(saida)])
+    print(f"Folha de quadros ({n} quadros ao longo de {d:.1f}s): {saida}")
+
+
+def referencia(alvo):
+    REFS.mkdir(parents=True, exist_ok=True)
+    if re.match(r"https?://", alvo):
+        destino = REFS / "baixadas"
+        destino.mkdir(exist_ok=True)
+        r = roda([bin_("yt-dlp"), "-f", "bv*[height<=1080]+ba/b[height<=1080]/b", "--merge-output-format", "mp4",
+                  "--ffmpeg-location", str(Path(bin_("ffmpeg")).parent), "-o", str(destino / "%(title).60s.%(ext)s"),
+                  "--print", "after_move:filepath", "--no-playlist", alvo])
+        arq = Path(r.stdout.strip().splitlines()[-1])
+    else:
+        arq = Path(alvo)
+    if arq.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp"):
+        print(f"Imagem de referência: {arq} (abra com a ferramenta de leitura de imagem)")
+        return
+    print(json.dumps(info(arq), ensure_ascii=False))
+    folha(arq, TRABALHO / f"ref_{arq.stem[:40]}.jpg", n=16)
+
+
+# ---------------------------------------------------------------- legendas (ASS)
+def ass_cor(hexcor, alfa=0):
+    h = hexcor.lstrip("#")
+    return f"&H{alfa:02X}{h[4:6]}{h[2:4]}{h[0:2]}".upper()
+
+
+def ass_tempo(t):
+    t = max(0, t)
+    h, r = divmod(t, 3600)
+    m, s = divmod(r, 60)
+    return f"{int(h)}:{int(m):02d}:{s:05.2f}"
+
+
+def blocos_legenda(palavras, max_palavras=3, max_chars=18):
+    blocos, atual = [], []
+    for p in palavras:
+        if atual and (len(atual) >= max_palavras or len(" ".join(x["texto"] for x in atual + [p])) > max_chars
+                      or p["inicio"] - atual[-1]["fim"] > 0.4):
+            blocos.append(atual); atual = []
+        atual.append(p)
+        if re.search(r"[.!?]$", p["texto"]):
+            blocos.append(atual); atual = []
+    if atual:
+        blocos.append(atual)
+    return blocos
+
+
+def gerar_ass(plano, W, H, saida, janelas_divididas):
+    leg = plano.get("legenda") or {}
+    tit = plano.get("titulo") or {}
+    fonte = leg.get("fonte", "Montserrat ExtraBold")
+    tam = int(leg.get("tamanho", 78 if H > W else 64))
+    cor, destaque = leg.get("cor", "#FFFFFF"), leg.get("destaque", "#FFD400")
+    contorno = leg.get("contorno", 6)
+    maiusc = leg.get("maiusculas", True)
+    y_leg = int(leg.get("y", round(H * 0.64)))
+    y_div = int(leg.get("y_dividida", H // 2))
+    linhas = [
+        "[Script Info]", "ScriptType: v4.00+", f"PlayResX: {W}", f"PlayResY: {H}", "WrapStyle: 2", "ScaledBorderAndShadow: yes", "",
+        "[V4+ Styles]",
+        "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
+        f"Style: Leg,{fonte},{tam},{ass_cor(cor)},{ass_cor(cor)},{ass_cor('#000000')},{ass_cor('#000000', 0x80)},0,0,0,0,100,100,0,0,1,{contorno},2,5,60,60,0,1",
+        f"Style: Tit,{tit.get('fonte', fonte)},{int(tit.get('tamanho', 96 if H > W else 80))},{ass_cor(tit.get('cor', '#FFFFFF'))},{ass_cor('#FFFFFF')},{ass_cor(tit.get('fundo', '#000000'))},{ass_cor(tit.get('fundo', '#000000'), 0x30)},0,0,0,0,100,100,0,0,{3 if tit.get('caixa', True) else 1},{14 if tit.get('caixa', True) else 6},0,8,80,80,0,1",
+        "", "[Events]", "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
+    ]
+    if leg.get("ativa", True) and leg.get("palavras"):
+        palavras = json.loads(Path(leg["palavras"]).read_text(encoding="utf-8"))
+        blocos = blocos_legenda(palavras, leg.get("max_palavras", 3), leg.get("max_caracteres", 18))
+        for nb, bloco in enumerate(blocos):
+            prox = blocos[nb + 1][0]["inicio"] if nb + 1 < len(blocos) else 1e9
+            for k, p in enumerate(bloco):
+                ini = p["inicio"]
+                fim = bloco[k + 1]["inicio"] if k + 1 < len(bloco) else min(p["fim"] + 0.25, prox)
+                if fim - ini < 0.02:
+                    continue
+                meio = (ini + fim) / 2
+                y = y_div if any(a <= meio < b for a, b in janelas_divididas) else y_leg
+                txt = []
+                for j, q in enumerate(bloco):
+                    w = q["texto"].upper() if maiusc else q["texto"]
+                    w = w.replace("{", "(").replace("}", ")")
+                    txt.append(f"{{\\c{ass_cor(destaque)}}}{w}{{\\c{ass_cor(cor)}}}" if j == k else w)
+                pop = "{\\fscx108\\fscy108\\t(0,90,\\fscx100\\fscy100)}" if k == 0 else ""
+                linhas.append(f"Dialogue: 0,{ass_tempo(ini)},{ass_tempo(fim)},Leg,,0,0,0,,{{\\pos({W // 2},{y})}}{pop}" + " ".join(txt))
+    for chave in ("titulo", "titulo_final"):
+        tt = plano.get(chave) or {}
+        if not tt.get("texto"):
+            continue
+        t = tt["texto"].replace("\n", "\\N")
+        y = int(tt.get("y", round(H * 0.16)))
+        cores = ""
+        if chave == "titulo_final" or tt.get("cor") or tt.get("fundo"):
+            cores = f"\\1c{ass_cor(tt.get('cor', '#FFFFFF'))}\\3c{ass_cor(tt.get('fundo', '#000000'))}\\4c{ass_cor(tt.get('fundo', '#000000'))}"
+        linhas.append(f"Dialogue: 1,{ass_tempo(tt.get('inicio', 0))},{ass_tempo(tt.get('fim', 3))},Tit,,0,0,0,,{{\\pos({W // 2},{y})\\fad(150,200){cores}}}{t}")
+    Path(saida).write_text("\n".join(linhas) + "\n", encoding="utf-8")
+
+
+# ---------------------------------------------------------------- renderizar
+FORMATOS = {"9:16": (1080, 1920), "16:9": (1920, 1080), "1:1": (1080, 1080), "4:5": (1080, 1350)}
+
+
+def cobrir(w, h):
+    return f"scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},setsar=1"
+
+
+def renderizar(plano_arq):
+    plano_arq = Path(plano_arq)
+    plano = json.loads(plano_arq.read_text(encoding="utf-8"))
+    base_dir = plano_arq.parent
+    rel = lambda p: str((base_dir / p).resolve()) if p and not Path(p).is_absolute() else p
+    video = rel(plano["video"])
+    W, H = FORMATOS[plano.get("formato", "9:16")]
+    fps = plano.get("fps", 30)
+    dur = info(video)["duracao"]
+    zoom = plano.get("zoom_rosto", 1.0)  # leve punch-in no apresentador
+    rosto_y = plano.get("rosto_y", 0.35)  # altura do rosto no vídeo (0 = topo, 1 = base), usada na tela dividida
+
+    entradas = ["-i", video]
+    filtros = [f"[0:v]fps={fps},{cobrir(int(W * zoom) // 2 * 2, int(H * zoom) // 2 * 2)},crop={W}:{H}[base0]"]
+    brolls = plano.get("brolls", [])
+    divididas = [(b["inicio"], b["fim"]) for b in brolls if b.get("modo") == "dividida"]
+    atual = "base0"
+    if divididas:
+        en = "+".join(f"between(t,{a},{b})" for a, b in divididas)
+        filtros.append(f"[base0]split[bA][bB]")
+        # metade de baixo: o apresentador recortado na altura do rosto
+        cy = f"max(0,min(ih-{H // 2},ih*{rosto_y}-{H // 4}))"
+        filtros.append(f"[bB]crop={W}:{H // 2}:0:'{cy}'[meia]")
+        filtros.append(f"[bA][meia]overlay=0:{H // 2}:enable='{en}'[base1]")
+        atual = "base1"
+    n_in = 1
+    for k, b in enumerate(brolls):
+        arq = rel(b["arquivo"])
+        dur_b = b["fim"] - b["inicio"]
+        imagem = Path(arq).suffix.lower() in (".jpg", ".jpeg", ".png", ".webp")
+        if imagem:
+            entradas += ["-loop", "1", "-t", f"{dur_b:.3f}", "-i", arq]
+        else:
+            entradas += ["-ss", f"{b.get('de', 0):.3f}", "-t", f"{dur_b:.3f}", "-i", arq]
+        bw, bh = (W, H // 2) if b.get("modo") == "dividida" else (W, H)
+        zoomlento = ",zoompan=z='min(zoom+0.0008,1.08)':d=1:s=%dx%d:fps=%d" % (bw, bh, fps) if imagem else ""
+        filtros.append(f"[{n_in}:v]fps={fps},{cobrir(bw, bh)}{zoomlento},setpts=PTS-STARTPTS+{b['inicio']:.3f}/TB[b{k}]")
+        nova = f"ov{k}"
+        filtros.append(f"[{atual}][b{k}]overlay=0:0:eof_action=pass:enable='between(t,{b['inicio']:.3f},{b['fim']:.3f})'[{nova}]")
+        atual = nova
+        n_in += 1
+
+    trab = TRABALHO / "_render"
+    trab.mkdir(parents=True, exist_ok=True)
+    fontes_trab = trab / "fonts"
+    if fontes_trab.exists():
+        shutil.rmtree(fontes_trab)
+    shutil.copytree(FONTES, fontes_trab)
+    for extra in (plano.get("fontes_extras") or []):
+        shutil.copy(rel(extra), fontes_trab)
+    if (plano.get("legenda") or {}).get("palavras"):
+        plano["legenda"]["palavras"] = rel(plano["legenda"]["palavras"])
+    gerar_ass(plano, W, H, trab / "legenda.ass", divididas)
+    filtros.append(f"[{atual}]subtitles=legenda.ass:fontsdir=fonts,format=yuv420p[vfinal]")
+
+    # áudio: voz normalizada + música baixa
+    vol_voz = plano.get("volume_voz_db", 0)
+    filtros.append(f"[0:a]loudnorm=I=-14:TP=-1.5:LRA=11,volume={vol_voz}dB,aresample=48000[voz]")
+    mus = plano.get("musica")
+    if mus and mus.get("arquivo"):
+        entradas += ["-stream_loop", "-1", "-i", rel(mus["arquivo"])]
+        vol = mus.get("volume_db", -24)
+        fo = mus.get("fade_saida", 1.5)
+        filtros.append(f"[{n_in}:a]atrim={mus.get('de', 0):.3f}:{mus.get('de', 0) + dur:.3f},asetpts=PTS-STARTPTS,volume={vol}dB,"
+                       f"afade=t=in:d=0.4,afade=t=out:st={max(0, dur - fo):.3f}:d={fo},aresample=48000[mus]")
+        filtros.append("[voz][mus]amix=inputs=2:duration=first:normalize=0[afinal]")
+        n_in += 1
+    else:
+        filtros.append("[voz]anull[afinal]")
+
+    (trab / "filtro.txt").write_text(";\n".join(filtros), encoding="utf-8")
+    PRONTOS.mkdir(parents=True, exist_ok=True)
+    saida = Path(plano["saida"]) if plano.get("saida") else PRONTOS / (Path(plano["video"]).parent.name + ".mp4")
+    if not saida.is_absolute():
+        saida = PRONTOS / saida
+    cmd = [bin_("ffmpeg"), "-y", "-v", "error", *entradas, "-/filter_complex", "filtro.txt", "-map", "[vfinal]", "-map", "[afinal]",
+           "-t", f"{dur:.3f}", "-c:v", "libx264", "-preset", plano.get("velocidade", "medium"), "-crf", "19", "-r", str(fps),
+           "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(saida)]
+    roda(cmd, cwd=trab)
+    print(f"PRONTO: {saida}")
+    folha(saida, trab / "conferencia.jpg", n=12)
+
+
+# ---------------------------------------------------------------- atualizar (GitHub)
+REPO = "lucassilfre-dotcom/cipher-edits-kit"
+
+
+def _posix(p):
+    p = str(p).replace("\\", "/")
+    return "/" + p[0].lower() + p[2:] if len(p) > 1 and p[1] == ":" else p
+
+
+def atualizar(forcar=False):
+    """Baixa a versão nova do kit (skill, presets, motor) se houver. Rápido quando já está em dia."""
+    import urllib.request, zipfile, io
+    kit_dir = AQUI.parent
+    local = (kit_dir / "VERSAO").read_text().strip() if (kit_dir / "VERSAO").exists() else "0"
+    try:
+        remota = urllib.request.urlopen(f"https://raw.githubusercontent.com/{REPO}/main/VERSAO", timeout=10).read().decode().strip()
+    except Exception as e:
+        print(f"Sem internet para conferir atualização ({e.__class__.__name__}); seguindo com a versão {local}.")
+        return
+    faltando = [n for n in ("ffmpeg", "ffprobe", "whisper-cli", "yt-dlp") if not _tem(n)] + ([] if MODELO.exists() else ["modelo"])
+    if remota == local and not forcar and not faltando:
+        print(f"Cipher Edits em dia (versão {local}).")
+        return
+    print(f"Atualizando Cipher Edits {local} -> {remota}...")
+    dados = urllib.request.urlopen(f"https://codeload.github.com/{REPO}/zip/refs/heads/main", timeout=120).read()
+    tmp = Path(tempfile.mkdtemp())
+    zipfile.ZipFile(io.BytesIO(dados)).extractall(tmp)
+    pacote = next(tmp.iterdir())
+    if faltando:
+        print(f"Faltam programas ({', '.join(faltando)}); rodando o instalador (pode levar alguns minutos)...")
+        if os.name == "nt":
+            cmd = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(pacote / "instalador" / "instalar-windows.ps1")]
+        else:
+            cmd = ["bash", str(pacote / "instalador" / "instalar-mac.sh")]
+        r = subprocess.run(cmd, env={**os.environ, "KIT_SEM_PERGUNTA": "1", "KIT_EDICAO_PASTA": str(BASE)})
+        if r.returncode != 0:
+            sys.exit("ERRO: o instalador falhou; veja o arquivo cipher-edits-instalacao.log na pasta do usuário.")
+    else:
+        # motor
+        for f in (pacote / "motor").rglob("*"):
+            if f.is_file():
+                dest = AQUI / f.relative_to(pacote / "motor")
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy(f, dest)
+        # skill com os caminhos desta máquina
+        skill = Path.home() / ".claude" / "skills" / "editar"
+        if skill.exists():
+            shutil.rmtree(skill)
+        shutil.copytree(pacote / "skills" / "editar", skill)
+        txt = (skill / "SKILL.md").read_text(encoding="utf-8")
+        txt = txt.replace("__PASTA__", _posix(BASE)).replace("__KIT__", _posix(kit_dir / "kit")).replace("__FFMPEG__", _posix(bin_("ffmpeg")))
+        (skill / "SKILL.md").write_text(txt, encoding="utf-8")
+    (kit_dir / "VERSAO").write_text(remota)
+    shutil.rmtree(tmp, ignore_errors=True)
+    print(f"OK: Cipher Edits atualizado para a versão {remota}. Leia de novo a skill editar antes de continuar.")
+
+
+def _tem(nome):
+    env = AQUI.parent / "env"
+    return any((d / (nome + EXE)).exists() for d in (env / "bin", env / "Library" / "bin", env / "Scripts", env))
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("transcrever"); s.add_argument("video"); s.add_argument("--idioma", default="pt")
+    s = sub.add_parser("cortar"); s.add_argument("video"); s.add_argument("--pausa", type=float, default=0.35); s.add_argument("--remover", default="")
+    s = sub.add_parser("referencia"); s.add_argument("alvo")
+    s = sub.add_parser("quadros"); s.add_argument("video"); s.add_argument("--n", type=int, default=12)
+    s = sub.add_parser("info"); s.add_argument("arquivo")
+    s = sub.add_parser("renderizar"); s.add_argument("plano")
+    s = sub.add_parser("atualizar"); s.add_argument("--forcar", action="store_true")
+    a = ap.parse_args()
+    if a.cmd == "transcrever": transcrever(a.video, a.idioma)
+    elif a.cmd == "cortar": cortar(a.video, a.pausa, a.remover)
+    elif a.cmd == "referencia": referencia(a.alvo)
+    elif a.cmd == "quadros": folha(a.video, TRABALHO / f"quadros_{Path(a.video).stem}.jpg", a.n)
+    elif a.cmd == "info": print(json.dumps(info(a.arquivo), ensure_ascii=False, indent=1))
+    elif a.cmd == "renderizar": renderizar(a.plano)
+    elif a.cmd == "atualizar": atualizar(a.forcar)
+
+
+if __name__ == "__main__":
+    main()
