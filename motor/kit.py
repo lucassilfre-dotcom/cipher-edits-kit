@@ -136,6 +136,20 @@ def cortar(video, pausa=0.35, remover="", folga_antes=0.08, folga_depois=0.15):
         a2, b2 = a + folga_depois, b - folga_antes
         if b2 - a2 > 0.05:
             remover_t.append((a2, b2))
+    # 1b) buracos longos entre palavras que o detector de silêncio não pegou (ruído de fundo, bastidor)
+    vivas = [p for p in palavras if p["i"] not in fora]
+    for p1, p2 in zip(vivas, vivas[1:]):
+        if p2["inicio"] - p1["fim"] > 0.9:
+            remover_t.append((p1["fim"] + folga_depois, p2["inicio"] - folga_antes))
+    # protege o começo de cada palavra (o Whisper dá palavras curtas demais e o silêncio engolia "Sabe")
+    prot = [(p["inicio"] - 0.05, p["inicio"] + 0.25) for p in vivas]
+    def poupa(a, b):
+        for x, y in prot:
+            if a < y and b > x:
+                if a < x: return poupa(a, x)
+                return None if b <= y else poupa(y, b)
+        return (a, b)
+    remover_t = [r for r in (poupa(a, b) for a, b in remover_t) if r and r[1] - r[0] > 0.05]
     # 2) palavras que o Claude mandou tirar (erros, bastidor, repetição)
     for p in palavras:
         if p["i"] in fora:
@@ -368,6 +382,43 @@ def cobrir(w, h):
     return f"scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},setsar=1"
 
 
+def frases_legenda(palavras, max_palavras=4, max_chars=24, pausa=0.35):
+    """Agrupa as palavras em frases curtas para a legenda animada (quebra em pontuação, pausa ou tamanho)."""
+    frases, atual = [], []
+    for p in palavras:
+        if atual:
+            txt = " ".join(x["t"] for x in atual + [{"t": p["texto"]}])
+            if len(atual) >= max_palavras or len(txt) > max_chars or p["inicio"] - atual[-1]["fim"] > pausa or re.search(r"[.,!?;:]$", atual[-1]["t"]):
+                frases.append({"palavras": atual}); atual = []
+        atual.append({"t": p["texto"], "ini": round(p["inicio"], 3), "fim": round(p["fim"], 3)})
+    if atual:
+        frases.append({"palavras": atual})
+    for a, b in zip(frases, frases[1:]):  # cada frase fica até a próxima começar (sem piscar), no máximo +0,6 s
+        a["fim"] = round(min(b["palavras"][0]["ini"], a["palavras"][-1]["fim"] + 0.6), 3)
+    return frases
+
+
+def legenda_motion(plano, estilo, dur, divididas, saida):
+    leg = plano["legenda"]
+    palavras = json.loads(Path(leg["palavras"]).read_text(encoding="utf-8"))
+    oc = leg.get("ocultar", [])
+    palavras = [p for p in palavras if not any(a <= p["inicio"] < b for a, b in oc)]
+    frases = frases_legenda(palavras, leg.get("max_palavras", 4), leg.get("max_caracteres", 24))
+    for f in frases:
+        t = f["palavras"][0]["ini"]
+        for tela in leg.get("telas", []):  # telas de cor: {"inicio": s, "fundo": "verm"|"lima"|"preto"}
+            if f["palavras"][0]["ini"] - 0.05 <= tela["inicio"] <= f["palavras"][-1]["fim"]:
+                f["fundo"] = tela.get("fundo", "verm")
+        if any(a <= t < b for a, b in divididas):
+            f["y"] = leg.get("y_dividida", 1000)
+        for k, c in (leg.get("chaves") or {}).items() if isinstance(leg.get("chaves"), dict) else []:
+            pass
+        for sil in leg.get("silabas", []):
+            if f["palavras"][0]["ini"] - 0.05 <= sil <= f["palavras"][-1]["fim"]:
+                f["silabas"] = True
+    criar_motion("legenda", estilo, saida, {"frases": frases, "y": leg.get("y", 1150)}, dur)
+
+
 def renderizar(plano_arq):
     plano_arq = Path(plano_arq)
     plano = json.loads(plano_arq.read_text(encoding="utf-8"))
@@ -449,8 +500,16 @@ def renderizar(plano_arq):
     if (plano.get("legenda") or {}).get("palavras"):
         plano["legenda"]["palavras"] = rel(plano["legenda"]["palavras"])
     bordas = [x for b in brolls for x in (b["inicio"], b["fim"])] + [x for z in zooms for x in (z["inicio"], z["fim"])]
-    gerar_ass(plano, W, H, trab / "legenda.ass", divididas, bordas)
-    filtros.append(f"[{atual}]subtitles=legenda.ass:fontsdir=fonts,format=yuv420p[vfinal]")
+    if (plano.get("legenda") or {}).get("modo") == "motion":  # legenda animada (HTML) por cima de tudo
+        lm = trab / "legenda_motion.mov"
+        legenda_motion(plano, plano["legenda"].get("estilo", "lima"), dur, divididas, lm)
+        entradas += ["-i", str(lm)]
+        filtros.append(f"[{n_in}:v]fps={fps},format=rgba[legm]")
+        filtros.append(f"[{atual}][legm]overlay=0:0:eof_action=pass,format=yuv420p[vfinal]")
+        n_in += 1
+    else:
+        gerar_ass(plano, W, H, trab / "legenda.ass", divididas, bordas)
+        filtros.append(f"[{atual}]subtitles=legenda.ass:fontsdir=fonts,format=yuv420p[vfinal]")
 
     # áudio: voz normalizada + música baixa
     vol_voz = plano.get("volume_voz_db", 0)
@@ -687,7 +746,128 @@ def _skill_dir():
     return Path(os.environ.get("KIT_SKILL_DIR", Path.home() / ".claude" / "skills" / "cipher-edits"))
 
 
-def criar_motion(tipo, estilo, saida, dados="{}", dur=3.0):
+AREA_SEGURA = (65, 270, 1015, 1250)  # x0, y0, x1, y1 no vertical 1080x1920 (fora disso a interface do Reels cobre)
+
+
+def checar_motion(arq, area=AREA_SEGURA):
+    """Confere um motion transparente: onde ele desenha (caixa do alfa em todos os quadros) e quanto da tela ele cobre."""
+    r = subprocess.run([bin_("ffmpeg"), "-v", "info", "-i", str(arq), "-vf",
+                        "fps=6,format=rgba,alphaextract,format=gray,cropdetect=limit=8:round=2:reset=0,signalstats,metadata=print:key=lavfi.signalstats.YAVG",
+                        "-f", "null", "-"], capture_output=True, text=True)
+    caixas = re.findall(r"x1:(\d+) x2:(\d+) y1:(\d+) y2:(\d+)", r.stderr)
+    medias = [float(x) for x in re.findall(r"YAVG=([\d.]+)", r.stderr)]
+    if not caixas:
+        return {"ok": False, "erro": "motion vazio (nada desenhado)"}
+    x1, x2, y1, y2 = map(int, caixas[-1])
+    cobre = round(max(medias) / 255, 2) if medias else 0
+    avisos = []
+    if x1 < area[0] or x2 > area[2] or y1 < area[1] or y2 > area[3]:
+        avisos.append(f"sai da área segura: desenha em x {x1}-{x2}, y {y1}-{y2} (limite x {area[0]}-{area[2]}, y {area[1]}-{area[3]})")
+    if x1 <= 2 or y1 <= 2 or x2 >= 1077 or y2 >= 1917:
+        avisos.append("encosta na borda do quadro (pode estar cortado)")
+    if cobre > 0.45:
+        avisos.append(f"cobre {int(cobre * 100)}% da tela num quadro: parece ter fundo chapado")
+    return {"ok": not avisos, "caixa": [x1, y1, x2, y2], "cobertura_max": cobre, "avisos": avisos}
+
+
+def recortar(arq, saida=None):
+    """Tira o fundo de uma imagem (ou de um quadro de vídeo: arq.mp4@segundos) e salva um PNG recortado justo."""
+    alvo = str(arq)
+    if "@" in alvo and Path(alvo.split("@")[0]).suffix.lower() in (".mp4", ".mov", ".m4v"):
+        v, t = alvo.rsplit("@", 1)
+        quadro = TRABALHO / f"_quadro_{Path(v).stem}_{t}.png"
+        TRABALHO.mkdir(parents=True, exist_ok=True)
+        roda([bin_("ffmpeg"), "-v", "error", "-y", "-ss", t, "-i", v, "-frames:v", "1", str(quadro)])
+        alvo = str(quadro)
+    saida = Path(saida) if saida else Path(alvo).with_name(Path(alvo).stem + "_recorte.png")
+    py = str(Path(bin_("ffmpeg")).parent / "python")
+    codigo = ("import sys; from rembg import remove, new_session; from PIL import Image; "
+              "im = remove(Image.open(sys.argv[1]).convert('RGB'), session=new_session('isnet-general-use')); "
+              "b = im.getbbox(); im = im.crop(b) if b else im; im.save(sys.argv[2])")
+    r = subprocess.run([py, "-c", codigo, alvo, str(saida)], capture_output=True, text=True)
+    if r.returncode != 0:
+        subprocess.run([str(Path(py).parent / "pip"), "install", "-q", "rembg[cpu]"], capture_output=True)
+        roda([py, "-c", codigo, alvo, str(saida)])
+    print(f"OK: recorte sem fundo -> {saida}")
+
+
+def _copia_imagens(dados, pasta):
+    """Copia para dentro do motion toda imagem citada nos dados e troca o caminho pelo relativo."""
+    (pasta / "img").mkdir(exist_ok=True)
+    def vai(v):
+        if isinstance(v, dict):
+            return {k: vai(x) for k, x in v.items()}
+        if isinstance(v, list):
+            return [vai(x) for x in v]
+        if isinstance(v, str) and re.search(r"\.(png|jpe?g|webp)$", v, re.I) and Path(v).expanduser().exists():
+            src = Path(v).expanduser().resolve()
+            dst = pasta / "img" / f"{abs(hash(str(src))) % 10**8}_{src.name}"
+            shutil.copy(src, dst)
+            return "img/" + dst.name
+        return v
+    return vai(dados)
+
+
+def zonas(video, t=None, H=1920, W=1080):
+    """Onde a pessoa está num quadro e quais espaços estão livres para elementos (já na tela 1080x1920 do Reels)."""
+    t = t if t is not None else max(0.5, info(video)["duracao"] / 2)
+    TRABALHO.mkdir(parents=True, exist_ok=True)
+    quadro = TRABALHO / "_zona.png"
+    roda([bin_("ffmpeg"), "-v", "error", "-y", "-ss", f"{t}", "-i", str(video), "-frames:v", "1", "-vf", f"{cobrir(W, H)}", str(quadro)])
+    py = str(Path(bin_("ffmpeg")).parent / "python")
+    codigo = ("import sys, json, cv2; from rembg import remove, new_session; from PIL import Image\n"
+              "im = Image.open(sys.argv[1]).convert('RGB')\n"
+              "m = remove(im, session=new_session('u2net_human_seg'), only_mask=True).point(lambda v: 255 if v > 128 else 0)\n"
+              "img = cv2.imread(sys.argv[1]); d = cv2.FaceDetectorYN.create(sys.argv[2], '', (img.shape[1], img.shape[0]), 0.6)\n"
+              "_, f = d.detect(img); rost = [[int(a[0]), int(a[1]), int(a[0] + a[2]), int(a[1] + a[3])] for a in (f if f is not None else [])]\n"
+              "rost.sort(key=lambda r: -(r[2] - r[0]))\n"
+              "print(json.dumps({'pessoa': m.getbbox(), 'rosto': rost[0] if rost else None}))")
+    yunet = AQUI.parent / "modelos" / "yunet.onnx"
+    if not yunet.exists():
+        import urllib.request
+        yunet.parent.mkdir(parents=True, exist_ok=True)
+        yunet.write_bytes(urllib.request.urlopen("https://github.com/opencv/opencv_zoo/raw/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx", timeout=60).read())
+    r = subprocess.run([py, "-c", codigo, str(quadro), str(yunet)], capture_output=True, text=True)
+    if r.returncode != 0 and "ModuleNotFoundError" in r.stderr:  # primeira vez: instala o detector de rosto/pessoa
+        print("Instalando o detector de rosto (só na primeira vez)...")
+        subprocess.run([str(Path(py).parent / "pip"), "install", "-q", "rembg[cpu]", "opencv-python-headless"], capture_output=True)
+        r = subprocess.run([py, "-c", codigo, str(quadro), str(yunet)], capture_output=True, text=True)
+    if r.returncode != 0:
+        sys.exit("ERRO na detecção: " + r.stderr[-400:])
+    det = json.loads(r.stdout.strip().splitlines()[-1])
+    caixa, rosto = det["pessoa"], det["rosto"]
+    x0, y0, x1, y1 = AREA_SEGURA
+    y1 = 960  # de 980 para baixo é a faixa da legenda
+    livres = []
+    if not caixa and not rosto:
+        livres.append({"zona": "centro", "x": 540, "y": 760, "largura": 880, "altura": 900})
+    else:
+        px0, py0, px1, py1 = caixa or rosto
+        if rosto:  # rosto com folga (cabelo, queixo)
+            fx0, fy0, fx1, fy1 = rosto
+            fw, fh = fx1 - fx0, fy1 - fy0
+            fx0, fx1, fy0, fy1 = fx0 - fw * 0.2, fx1 + fw * 0.2, fy0 - fh * 0.45, fy1 + fh * 0.25
+        else:      # sem rosto detectado: estima pelo topo da pessoa
+            fx0, fx1, fy0, fy1 = px0, px1, py0, py0 + (py1 - py0) * 0.16
+        cima = min(fy0, py0) - 20
+        if cima - y0 >= 180:
+            livres.append({"zona": "acima da cabeça", "x": 540, "y": int((y0 + cima) / 2), "largura": 880, "altura": int(cima - y0)})
+        if y1 - (fy1 + 30) >= 200:
+            livres.append({"zona": "abaixo do rosto (peito)", "x": 540, "y": int((fy1 + 30 + y1) / 2), "largura": 880, "altura": int(y1 - fy1 - 30)})
+        esq = min(px0, fx0) if px0 > x0 + 300 else fx0
+        if esq - 20 - x0 >= 300:
+            livres.append({"zona": "esquerda", "x": int((x0 + esq - 20) / 2), "y": int(max(y0 + 200, min(y1 - 200, (fy0 + fy1) / 2 + 120))), "largura": int(esq - 20 - x0), "altura": 400})
+        dirx = max(px1, fx1) if px1 < x1 - 300 else fx1
+        if x1 - dirx - 20 >= 300:
+            livres.append({"zona": "direita", "x": int((dirx + 20 + x1) / 2), "y": int(max(y0 + 200, min(y1 - 200, (fy0 + fy1) / 2 + 120))), "largura": int(x1 - dirx - 20), "altura": 400})
+        livres.sort(key=lambda z: -min(z["largura"], 880) * min(z["altura"], 560))
+    res = {"quadro_s": t, "pessoa": caixa, "rosto": rosto, "livres": livres}
+    print(json.dumps(res, ensure_ascii=False))
+    print("Use no motion: --dados com x, y, largura e altura de uma das zonas livres (a primeira é a maior).")
+    return res
+
+
+def criar_motion(tipo, estilo, saida, dados="{}", dur=3.0, video=None, em=None):
     """Motion pronto: tipo (gancho, numero, lista, cta, selo) no estilo escolhido, fundo transparente."""
     sk = _skill_dir()
     est_arq = sk / "estilos" / f"{estilo}.json"
@@ -696,6 +876,12 @@ def criar_motion(tipo, estilo, saida, dados="{}", dur=3.0):
     est = json.loads(est_arq.read_text(encoding="utf-8"))
     d = json.loads(dados) if isinstance(dados, str) else dados
     d["tipo"] = tipo
+    if video and "y" not in d:  # posiciona sozinho na maior zona livre (longe do rosto)
+        z = zonas(video, (em or 0) + min(1.0, float(dur) / 2))["livres"]
+        if z:
+            d.update({k: z[0][k] for k in ("x", "y", "largura", "altura")})
+            d["largura"], d["altura"] = min(d["largura"], 880), min(d["altura"], 560)
+            print(f"Posição automática: {z[0]['zona']} (x {d['x']}, y {d['y']})")
     vars_ = dict(est["vars"])
     if "y" in d:
         vars_["--y"] = f"{int(d['y'])}px"
@@ -711,13 +897,20 @@ def criar_motion(tipo, estilo, saida, dados="{}", dur=3.0):
     if (pasta / "fonts").exists():
         shutil.rmtree(pasta / "fonts")
     shutil.copytree(FONTES, pasta / "fonts")
-    html = (sk / "motions" / est.get("template", "base.html")).read_text(encoding="utf-8")
+    d = _copia_imagens(d, pasta)
+    html = (sk / "motions" / (est.get("templates") or {}).get(tipo, est.get("template", "base.html"))).read_text(encoding="utf-8")
     html = (html.replace("/*VARS*/", " ".join(f"{k}: {v};" for k, v in vars_.items()))
                 .replace("__CLASSES__", est.get("classes", ""))
                 .replace("__DUR__", f"{float(dur):g}")
                 .replace("__DADOS__", json.dumps(d, ensure_ascii=False)))
     (pasta / "index.html").write_text(html, encoding="utf-8")
     motion(pasta, saida)
+    if tipo in ("flash", "legenda"):  # tela cheia de propósito / camada de legenda: não passa na checagem de área
+        print("CHECAGEM: (tela cheia de propósito, sem checagem de área)")
+        return
+    ch = checar_motion(saida, area=tuple(d["area"]) if d.get("area") else AREA_SEGURA)
+    print("CHECAGEM: " + ("OK, dentro da área segura e sem fundo" if ch["ok"] else "PROBLEMA -> " + "; ".join(ch.get("avisos") or [ch.get("erro", "")])))
+    print(json.dumps(ch, ensure_ascii=False))
 
 
 def motion(pasta, saida):
@@ -745,7 +938,10 @@ def main():
     s = sub.add_parser("rosto"); s.add_argument("video")
     s = sub.add_parser("atualizar"); s.add_argument("--forcar", action="store_true")
     s = sub.add_parser("motion"); s.add_argument("pasta"); s.add_argument("saida")
-    s = sub.add_parser("criar-motion"); s.add_argument("tipo"); s.add_argument("estilo"); s.add_argument("saida"); s.add_argument("--dados", default="{}"); s.add_argument("--dur", type=float, default=3.0)
+    s = sub.add_parser("criar-motion"); s.add_argument("tipo"); s.add_argument("estilo"); s.add_argument("saida"); s.add_argument("--dados", default="{}"); s.add_argument("--dur", type=float, default=3.0); s.add_argument("--video"); s.add_argument("--em", type=float)
+    s = sub.add_parser("zonas"); s.add_argument("video"); s.add_argument("--em", type=float)
+    s = sub.add_parser("recortar"); s.add_argument("arquivo"); s.add_argument("--saida")
+    s = sub.add_parser("checar-motion"); s.add_argument("arquivo")
     s = sub.add_parser("novo-motion"); s.add_argument("pasta"); s.add_argument("--formato", default="9:16")
     a = ap.parse_args()
     if a.cmd == "transcrever": transcrever(a.video, a.idioma)
@@ -758,7 +954,10 @@ def main():
     elif a.cmd == "rosto": rosto(a.video)
     elif a.cmd == "atualizar": atualizar(a.forcar)
     elif a.cmd == "motion": motion(a.pasta, a.saida)
-    elif a.cmd == "criar-motion": criar_motion(a.tipo, a.estilo, a.saida, a.dados, a.dur)
+    elif a.cmd == "criar-motion": criar_motion(a.tipo, a.estilo, a.saida, a.dados, a.dur, a.video, a.em)
+    elif a.cmd == "zonas": zonas(a.video, a.em)
+    elif a.cmd == "recortar": recortar(a.arquivo, a.saida)
+    elif a.cmd == "checar-motion": print(json.dumps(checar_motion(a.arquivo), ensure_ascii=False))
     elif a.cmd == "novo-motion": novo_motion(a.pasta, a.formato)
 
 

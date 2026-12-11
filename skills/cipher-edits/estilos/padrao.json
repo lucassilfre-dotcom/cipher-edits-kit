@@ -1,0 +1,42 @@
+{
+ "nome": "Padrão",
+ "frase": "visual limpo: legenda branca com a palavra-chave em amarelo, motions simples",
+ "template": "base.html",
+ "vars": {
+  "--acento": "#FFD60A",
+  "--cor": "#FFFFFF",
+  "--fonte": "Montserrat",
+  "--y": "420px"
+ },
+ "legenda": {
+  "fonte": "Montserrat ExtraBold",
+  "tamanho": 64,
+  "cor": "#FFFFFF",
+  "destaque": "#FFD60A",
+  "maiusculas": false,
+  "max_palavras": 3,
+  "max_caracteres": 20,
+  "contorno": 0,
+  "sombra": 3,
+  "sombra_alfa": 110,
+  "desfoque": 0.6,
+  "espacamento": -1,
+  "y": 1230,
+  "y_dividida": 1000
+ },
+ "cor": {
+  "contraste": 1.04,
+  "saturacao": 1.03,
+  "brilho": 0.0
+ },
+ "tipos": {
+  "gancho": "{texto}: título de abertura",
+  "numero": "{numero, rotulo}: número ou preço grande",
+  "lista": "{titulo, itens[]}: lista de itens",
+  "selo": "{texto}: destaque curto",
+  "cta": "{texto}: chamada final"
+ },
+ "regras": [
+  "Motion só quando mostra algo que a fala diz (número, lista, chamada). Fora isso, só a legenda."
+ ]
+}

@@ -1,17 +1,18 @@
 ---
 name: cipher-edits
-description: Cipher Edits — edita vídeo para quem não sabe editar. Pega o vídeo em "1 - Meus videos" (pasta Cipher Edits da Área de Trabalho), corta pausas e erros, monta imagens de apoio, legenda, motions animados com fundo transparente e música no tempo certo, seguindo um MODELO de vídeo e um ESTILO visual, e entrega o MP4 em "3 - Prontos". Use quando a pessoa disser "Cipher Edits", "edita no Cipher Edits", "edita meu vídeo", /cipher-edits, pedir para cortar, legendar, ajustar um vídeo ou mandar uma referência — de qualquer pasta, inclusive sem pasta. Esta skill É o Cipher Edits; nunca use o app antigo "Cipher Edits" nem ferramentas mcp__cipher-edits__*.
+description: Cipher Edits — edita vídeo para quem não sabe editar. Pega o vídeo em "1 - Meus videos" (pasta Cipher Edits da Área de Trabalho), corta pausas e erros, monta imagens de apoio, legenda, motions animados com fundo transparente e música no tempo certo, seguindo um MODELO de vídeo, e entrega o MP4 em "3 - Prontos". Use quando a pessoa disser "Cipher Edits", "edita no Cipher Edits", "edita meu vídeo", /cipher-edits, pedir para cortar, legendar, ajustar um vídeo ou mandar uma referência — de qualquer pasta, inclusive sem pasta. Esta skill É o Cipher Edits; nunca use o app antigo "Cipher Edits" nem ferramentas mcp__cipher-edits__*.
 ---
 
 # Cipher Edits — skill base de edição
 
 Esta é a skill técnica: COMO se edita bem. Ela vale para todo vídeo. O que muda de um vídeo para outro vem de
-dois presets que a pessoa escolhe:
+um preset que a pessoa escolhe:
 
 - **Modelo** (`modelos/*.md`): o TIPO de vídeo — estrutura, ritmo, onde entram imagens de apoio e tela dividida.
-- **Estilo** (`estilos/*.json` + `estilos/README.md`): o VISUAL — cores, fontes, legenda e o desenho dos motions.
 
-Regra da casa: modelo e estilo decidem o gosto; esta skill decide a técnica. Se um preset contradiz uma regra
+O visual é um só por enquanto: `estilos/padrao.json` (cores, fontes, legenda e motions). Não pergunte estilo.
+
+Regra da casa: modelo e visual padrão decidem o gosto; esta skill decide a técnica. Se um preset contradiz uma regra
 técnica daqui (ex.: legenda sobre o rosto), a técnica ganha.
 
 Quem fala com você **não sabe editar**. Português simples, frases curtas, sem jargão ("parte sem fala", "imagem de
@@ -22,7 +23,7 @@ apoio", "animação"). Nunca peça para a pessoa abrir programa, terminal ou arq
 - Pasta da pessoa: `__PASTA__` → `1 - Meus videos` (brutos, imagens de apoio, música), `2 - Referencias`,
   `3 - Prontos` (saída), `_trabalho/<nome-do-video>/` (seus arquivos). Nunca altere nem apague "1 - Meus videos".
 - Motor: `"__KIT__"` (comandos abaixo). ffmpeg do kit: `"__FFMPEG__"`.
-- Esta skill: a pasta deste arquivo (`modelos/`, `estilos/`, `motions/`).
+- Esta skill: a pasta deste arquivo (`modelos/`, `estilos/padrao.json`, `motions/`).
 
 **Primeiro passo de toda conversa, nesta ordem:**
 1. Se a ferramenta `mcp__ccd_directory__change_directory` existir e a conversa não estiver na pasta da pessoa, chame-a
@@ -41,20 +42,19 @@ Comandos do motor (`KIT` = `"__KIT__"`):
 | `KIT musica ARQ` | mapa de energia da música: onde ela começa, a virada (drop) e o fim |
 | `KIT referencia LINK_OU_ARQ` | baixa a referência e gera folha de quadros |
 | `KIT rosto V` | onde está o rosto no quadro (para legenda, tela dividida e zoom) |
-| `KIT criar-motion TIPO ESTILO SAIDA.mov --dados '{...}' [--dur 3]` | motion pronto do estilo, fundo transparente |
+| `KIT criar-motion TIPO padrao SAIDA.mov --dados '{...}' [--dur 3]` | motion pronto (tipos em `estilos/padrao.json`), fundo transparente |
 | `KIT novo-motion PASTA` + `KIT motion PASTA SAIDA.mov` | motion feito do zero em HyperFrames |
 | `KIT renderizar PLANO.json` | vídeo final + folha de conferência |
 | `KIT quadros V [--n 12]` / `KIT info ARQ` | conferência |
 
-## 1. Entender o pedido (máximo 3 perguntas, numa mensagem só)
+## 1. Entender o pedido (máximo 2 perguntas, numa mensagem só)
 
 Olhe a pasta antes. Pergunte só o que não dá para descobrir, sempre com as opções na mão:
 1. **Qual vídeo** (se houver mais de um de fala).
 2. **Modelo** — diga os nomes de `modelos/` em uma linha cada. Se a pessoa não souber, escolha pelo material
    (tem imagens de apoio? é curto e vende algo? é vertical?) e diga qual escolheu.
-3. **Estilo** — os nomes de `estilos/README.md`, com uma frase de cada. Mostre `estilos/previas/<estilo>.jpg`. Sem resposta: o do CLAUDE.md da pessoa, ou "editorial".
 
-Quando houver referência (pasta 2 ou link), ela manda no estilo: copie dela o que der (passo 3).
+Quando houver referência (pasta 2 ou link), ela manda no visual: copie dela o que der (passo 3).
 Pergunte também, só se faltar: o **objetivo** (vender, ensinar, seguir o perfil) e a **chamada final** (CTA).
 Nunca invente preço, oferta, número ou resultado.
 
@@ -80,7 +80,7 @@ Nunca invente preço, oferta, número ou resultado.
 
 `KIT referencia <link ou arquivo>` → abra a folha de quadros. Escreva em 3 linhas o que vai copiar: cor e tamanho
 da legenda, palavras por vez, caixa alta ou não, cor de destaque, como entram os títulos, ritmo das imagens de apoio,
-tela dividida, música alta ou baixa. Ajuste o estilo no plano (cores, fontes) para chegar perto. Diga com honestidade
+tela dividida, música alta ou baixa. Ajuste o visual no plano (cores, fontes) para chegar perto. Diga com honestidade
 o que o kit ainda não faz e entregue o mais próximo.
 
 ## 4. Montagem (plano)
@@ -117,9 +117,9 @@ de frase. Nunca dois zooms seguidos iguais; alterne 1,0 ↔ 1,2.
 
 ### Motions (animações com fundo transparente)
 - Um motion = uma ideia de 2–5 s: abertura, número ou preço, lista de itens, comparação, destaque, chamada final.
-  O tipo certo de cada papel em cada estilo está na tabela de `estilos/README.md`; siga também as `regras` do JSON do estilo.
-- Primeiro tente `KIT criar-motion` com o estilo escolhido (tipos em `estilos/README.md`). Do zero, só quando nenhum
-  tipo servir: leia a skill **hyperframes**, `KIT novo-motion`, desenhe com as cores/fontes do estilo, `KIT motion`.
+- Primeiro tente `KIT criar-motion TIPO padrao` (tipos e regras em `estilos/padrao.json`). Do zero, só quando nenhum
+  tipo servir: leia a skill **hyperframes**, `KIT novo-motion`, desenhe com as cores/fontes do padrão, `KIT motion`.
+- Copie para o plano os campos `legenda` e `cor` de `estilos/padrao.json`.
 - Entra no **início da frase** que ele ilustra e sai no fim dela (ou no próximo corte). Motion de número fica até o
   fim da frase. Mostra o que a fala diz, com as palavras agrupadas como a fala agrupa.
 - Nunca sobre rosto, produto, logo; nunca no mesmo lugar da legenda ao mesmo tempo.
@@ -138,7 +138,7 @@ de frase. Nunca dois zooms seguidos iguais; alterne 1,0 ↔ 1,2.
 
 ### Voz e cor
 - Voz: o motor nivela em −14 LUFS e limita picos; `"limpar_voz": true` tira chiado leve (ruído de rua/ventilador).
-- Cor: correção suave por padrão do estilo (`"cor"`), nunca filtro pesado.
+- Cor: correção suave do padrão (`"cor"`), nunca filtro pesado.
 
 ## 5. Renderizar e conferir (sempre, antes de mostrar)
 
@@ -155,6 +155,6 @@ de frase. Nunca dois zooms seguidos iguais; alterne 1,0 ↔ 1,2.
 
 A pessoa pede ajustes soltos, muitas vezes por voz. Mude só o que foi pedido (plano ou corte), renderize e confira.
 **Toda correção que vale para os próximos vídeos vira regra no fim de `__PASTA__/CLAUDE.md`** ("Preferências da
-pessoa"), no mesmo turno, sem ela pedir — e diga em uma linha que guardou. Preferência dela vence o preset.
+pessoa"), no mesmo turno, sem ela pedir — e diga em uma linha que guardou. Preferência dela vence o padrão.
 
 Ao entregar: 2–3 linhas com o que foi feito, a duração e um exemplo de ajuste que ela pode pedir.
