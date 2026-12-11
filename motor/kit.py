@@ -668,7 +668,10 @@ def _tem(nome):
 
 # ---------------------------------------------------------------- extras: HyperFrames (motions) + skills
 HF_VERSAO = "0.7.109"
-HF_SKILLS = ("hyperframes", "hyperframes-cli", "hyperframes-registry")
+# skills do HyperFrames da MESMA versão do programa (as do main citam comandos que a 0.7 não tem)
+HF_SKILLS = ("hyperframes", "hyperframes-core", "hyperframes-animation", "hyperframes-creative", "hyperframes-keyframes",
+             "hyperframes-audio", "hyperframes-cli", "hyperframes-registry", "motion-graphics", "embedded-captions")
+HF_MARCA = HF_VERSAO + "+skills-tag"
 
 
 def _node_bin(nome):
@@ -693,7 +696,7 @@ def extras():
     marca = kit_dir / "hf" / ".pronto"
     skills = Path.home() / ".claude" / "skills"
     falta_skill = [n for n in HF_SKILLS if not (skills / n / "SKILL.md").exists()]
-    if marca.exists() and marca.read_text().strip() == HF_VERSAO and not falta_skill:
+    if marca.exists() and marca.read_text().strip() == HF_MARCA and not falta_skill:
         return
     print("Baixando o HyperFrames (motions animados) — só na primeira vez, alguns minutos...")
     env = os.environ.copy()
@@ -707,12 +710,12 @@ def extras():
     hf.mkdir(exist_ok=True)
     if not (hf / "package.json").exists():
         (hf / "package.json").write_text('{"name":"cipher-edits-hf","private":true}')
-    if not hf_bin() or not marca.exists() or marca.read_text().strip() != HF_VERSAO:
+    if not hf_bin() or not marca.exists() or marca.read_text().strip().split("+")[0] != HF_VERSAO:
         roda([_node_bin("npm"), "install", "--no-audit", "--no-fund", f"hyperframes@{HF_VERSAO}"], cwd=hf, env=env)
         roda([hf_bin(), "browser", "ensure"], cwd=hf, env=env)
     # skills oficiais do HyperFrames (Apache-2.0), baixadas da fonte
-    if falta_skill or not marca.exists():
-        dados = urllib.request.urlopen("https://codeload.github.com/heygen-com/hyperframes/zip/refs/heads/main", timeout=180).read()
+    if falta_skill or not marca.exists() or marca.read_text().strip() != HF_MARCA:
+        dados = urllib.request.urlopen(f"https://codeload.github.com/heygen-com/hyperframes/zip/refs/tags/v{HF_VERSAO}", timeout=180).read()
         z = zipfile.ZipFile(io.BytesIO(dados))
         raiz = z.namelist()[0].split("/")[0]
         for nome in HF_SKILLS:
@@ -724,7 +727,7 @@ def extras():
                     dest = skills / nome / item[len(pre):]
                     dest.parent.mkdir(parents=True, exist_ok=True)
                     dest.write_bytes(z.read(item))
-    marca.write_text(HF_VERSAO)
+    marca.write_text(HF_MARCA)
     print("OK: HyperFrames pronto (motions).")
 
 
@@ -739,6 +742,12 @@ def novo_motion(pasta, formato="9:16", duracao=3.0):
     env["HYPERFRAMES_SKIP_SKILLS"] = "1"
     res = {"9:16": "portrait", "16:9": "landscape", "1:1": "square"}.get(formato, "portrait")
     roda([hf_bin(), "init", pasta.name, "--example", "blank", "--resolution", res, "--non-interactive"], cwd=str(pasta.parent), env=env)
+    idx = pasta / "index.html"  # já deixa transparente e com a duração pedida
+    if idx.exists():
+        h = idx.read_text(encoding="utf-8")
+        h = re.sub(r"background:\s*#000;", "background: transparent;", h)
+        h = re.sub(r'(data-composition-id="main"[^>]*?data-duration=")[\d.]+', lambda m: m.group(1) + f"{float(duracao):g}", h, flags=re.S)
+        idx.write_text(h, encoding="utf-8")
     print(f"OK: composição criada em {pasta}. Edite o index.html (fundo transparente, duração {duracao}s) e rode: motion")
 
 
@@ -942,7 +951,7 @@ def main():
     s = sub.add_parser("zonas"); s.add_argument("video"); s.add_argument("--em", type=float)
     s = sub.add_parser("recortar"); s.add_argument("arquivo"); s.add_argument("--saida")
     s = sub.add_parser("checar-motion"); s.add_argument("arquivo")
-    s = sub.add_parser("novo-motion"); s.add_argument("pasta"); s.add_argument("--formato", default="9:16")
+    s = sub.add_parser("novo-motion"); s.add_argument("pasta"); s.add_argument("--formato", default="9:16"); s.add_argument("--dur", type=float, default=3.0)
     a = ap.parse_args()
     if a.cmd == "transcrever": transcrever(a.video, a.idioma)
     elif a.cmd == "cortar": cortar(a.video, a.pausa, a.remover)
@@ -958,7 +967,7 @@ def main():
     elif a.cmd == "zonas": zonas(a.video, a.em)
     elif a.cmd == "recortar": recortar(a.arquivo, a.saida)
     elif a.cmd == "checar-motion": print(json.dumps(checar_motion(a.arquivo), ensure_ascii=False))
-    elif a.cmd == "novo-motion": novo_motion(a.pasta, a.formato)
+    elif a.cmd == "novo-motion": novo_motion(a.pasta, a.formato, a.dur)
 
 
 if __name__ == "__main__":

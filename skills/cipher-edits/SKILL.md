@@ -43,7 +43,7 @@ Comandos do motor (`KIT` = `"__KIT__"`):
 | `KIT referencia LINK_OU_ARQ` | baixa a referência e gera folha de quadros |
 | `KIT rosto V` | onde está o rosto no quadro (para legenda, tela dividida e zoom) |
 | `KIT criar-motion TIPO padrao SAIDA.mov --dados '{...}' [--dur 3]` | motion pronto (tipos em `estilos/padrao.json`), fundo transparente |
-| `KIT novo-motion PASTA` + `KIT motion PASTA SAIDA.mov` | motion feito do zero em HyperFrames |
+| `KIT novo-motion PASTA [--dur 4]` + `KIT motion PASTA SAIDA.mov` | motion feito do zero em HyperFrames (já vem transparente) |
 | `KIT renderizar PLANO.json` | vídeo final + folha de conferência |
 | `KIT quadros V [--n 12]` / `KIT info ARQ` | conferência |
 
